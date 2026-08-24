@@ -18,10 +18,7 @@ const DESTRUCTIVE_VALUE = /^(?:delete|remove|logout|signout|unsubscribe|cancel)$
 
 export function isConservativelyBlockedRoute(input: string): boolean {
   const url = new URL(input);
-  const segments = url.pathname
-    .toLowerCase()
-    .split('/')
-    .filter(Boolean);
+  const segments = url.pathname.toLowerCase().split('/').filter(Boolean);
   if (segments.some((segment) => BLOCKED_SEGMENTS.has(segment))) return true;
   if (
     segments.includes('checkout') &&
@@ -29,10 +26,7 @@ export function isConservativelyBlockedRoute(input: string): boolean {
   ) {
     return true;
   }
-  if (
-    (segments.includes('auth') || segments.includes('oauth')) &&
-    segments.includes('callback')
-  ) {
+  if ((segments.includes('auth') || segments.includes('oauth')) && segments.includes('callback')) {
     return true;
   }
   for (const [key, value] of url.searchParams) {

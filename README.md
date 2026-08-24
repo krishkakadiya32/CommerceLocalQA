@@ -4,7 +4,7 @@ AccessPulse is a web-first, multi-tenant SaaS foundation for continuously monito
 
 > **Important:** Automated testing catches only a subset of accessibility problems. AccessPulse is not a compliance certificate and does not prove ADA, EAA, or WCAG compliance. A complete assessment requires knowledgeable human evaluation.
 
-This repository implements M0 through M4, including secure orchestration and a bounded Playwright/axe single-page scan. Multi-page crawling and complete issue lifecycle management remain deferred.
+This repository implements M0 through M5, including secure orchestration, bounded same-origin Playwright/axe crawling, and conservative automated issue lifecycle management.
 
 ## Prerequisites
 
@@ -32,13 +32,13 @@ On PowerShell, replace the first command with:
 Copy-Item .env.example .env
 ```
 
-Open the web app at <http://localhost:3000>. The API liveness endpoint is <http://localhost:4000/health/live>. The worker consumes the versioned identifier-only job contract and scans only the verified starting page.
+Open the web app at <http://localhost:3000>. The API liveness endpoint is <http://localhost:4000/health/live>. The worker consumes the versioned identifier-only job contract and crawls only bounded eligible pages on the verified origin.
 
 Create an account in the web app, then create or select an organization. Passwords use versioned scrypt hashing. Authentication uses opaque, revocable database sessions whose raw tokens are kept only in HTTP-only SameSite cookies. State-changing browser requests require the configured `WEB_ORIGIN`.
 
 Add a Site from the authenticated workspace. AccessPulse stores its canonical HTTP/HTTPS origin, rejects local/private destinations, and can issue a one-time-disclosed meta-tag challenge. Add the displayed tag to the public home page and use **Check verification**. Verification fetches only bounded HTML through the shared SSRF-safe, redirect-validating, DNS-pinned network layer.
 
-Once a Site is verified, **Run scan** creates an idempotent job. The worker validates identifiers, budgets, tenant relationships, leases, and every browser destination, then uses isolated Chromium and axe-core on the starting page only. It never discovers or follows links, submits forms, or uses customer credentials.
+Once a Site is verified, **Run scan** creates an idempotent job. The worker validates identifiers, budgets, tenant relationships, leases, and every browser destination, then uses isolated Chromium and axe-core across a bounded same-origin crawl. It extracts links without clicking and never submits forms or uses customer credentials.
 
 Stop applications with `Ctrl+C`, then stop local infrastructure with:
 
@@ -104,6 +104,14 @@ The request body may optionally lower `maximumPages` or `maximumCrawlDepth`; it 
 
 Automated testing detects only a subset of accessibility issues. Human evaluation is required for a complete assessment. A completed scan is not ADA, EAA, or WCAG certification.
 
+## M5 crawl and issue API
+
+- `GET /v1/sites/:siteId/issues` — paginated, tenant-scoped issues with optional `status`, `impact`, `rule`, and `route` filters.
+- `GET /v1/issues/:issueId` — tenant-scoped issue and latest 50 minimized occurrences.
+- `PATCH /v1/issues/:issueId` — owner/admin-only strict `ignore` or `unignore` action.
+
+M5 crawls same-origin links with the persisted page/depth/concurrency/runtime budgets. Fragments and known tracking parameters are removed for deduplication; meaningful query parameters remain. Coverage counters identify partial scans. Missing findings become fixed only after a complete, compatible scan successfully revisits the exact route. Partial, incompatible, failed, budget-exhausted, and unvisited-route scans never produce a fixed transition.
+
 ## Database commands
 
 - `pnpm db:generate` — regenerate the Prisma client.
@@ -117,7 +125,7 @@ The default `.env.example` credentials are local-only placeholders. Never reuse 
 
 - `apps/web` — Next.js UI.
 - `apps/api` — NestJS API.
-- `apps/worker` — BullMQ worker and bounded single-page Playwright/axe scanner.
+- `apps/worker` — BullMQ worker and bounded same-origin Playwright/axe crawler.
 - `packages/db` — Prisma schema/client factory.
 - `packages/shared` — shared schemas, queue contracts, constants, and errors.
 - `packages/config` — shared strict TypeScript and ESLint configuration.

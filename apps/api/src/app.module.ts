@@ -12,6 +12,8 @@ import { ProblemDetailsFilter } from './common/problem-details.filter.js';
 import { APP_ENVIRONMENT, appEnvironmentSchema } from './config.js';
 import { DatabaseService } from './database/database.service.js';
 import { HealthController } from './health.controller.js';
+import { IssuesController } from './issues/issues.controller.js';
+import { IssuesService } from './issues/issues.service.js';
 import { AuthorizationService } from './organizations/authorization.service.js';
 import { MembershipsController } from './organizations/memberships.controller.js';
 import { MembershipsService } from './organizations/memberships.service.js';
@@ -42,6 +44,7 @@ import { SafePublicHttpClient } from '@accesspulse/shared/network-security';
     SitesController,
     VerificationController,
     ScansController,
+    IssuesController,
   ],
   providers: [
     {
@@ -62,6 +65,7 @@ import { SafePublicHttpClient } from '@accesspulse/shared/network-security';
     ScanDestinationService,
     ScanQueueService,
     ScansService,
+    IssuesService,
     { provide: SAFE_PUBLIC_HTTP_CLIENT, useFactory: () => new SafePublicHttpClient() },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfOriginGuard },

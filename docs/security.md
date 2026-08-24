@@ -104,6 +104,12 @@ Store URLs after removing fragments and user information. Avoid query strings un
 
 M4 stores only an allowlisted opening-tag skeleton (maximum 1,000 characters), axe failure summary, normalized target, SHA-256 evidence hash, axe rule metadata/tags, and safe page counters. Element text, values, event handlers, URLs, arbitrary attributes, full documents, response bodies, cookies, headers, and screenshots are not persisted. Known sensitive query keys are redacted before page URLs are stored.
 
+### M5 crawl boundary and lifecycle safety
+
+M5 does not click discovered links. It reads bounded `a[href]` values and separately applies security URL validation, same-origin equality, crawl-key normalization, and conservative destructive/private route filters. Unsupported protocols, foreign origins, credentials, unsafe DNS destinations, popups, downloads, form actions, and non-GET/HEAD browser requests remain blocked by M4 interception. Every admitted page is independently validated immediately before navigation; admission is never proof that a later DNS answer is safe.
+
+Coverage is security-relevant lifecycle evidence. Only a completed, fully drained, version-compatible crawl can use absence, and only for a route that completed successfully. This policy is centralized in the lifecycle helper and worker transaction. Ignore/unignore is the only client-controlled lifecycle mutation; fixed and regressed remain scanner-controlled. Production workers still require independent egress denial for internal, private, and metadata networks because application controls are defense in depth.
+
 ## Supply chain and operations
 
 Pin lockfile dependencies, run lint/typecheck/tests in CI, scan dependencies and container images, use non-root minimal runtime images, and patch Chromium promptly. Back up PostgreSQL and test restoration. Monitor SSRF denials, authorization failures, queue age, worker crashes, scan budgets, and unusual artifact volume.

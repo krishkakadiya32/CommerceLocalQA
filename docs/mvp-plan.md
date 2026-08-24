@@ -38,6 +38,8 @@ Tests: controlled local fixtures through an allowed test resolver, limit exhaust
 
 ## M5 — Same-origin crawl and issue lifecycle
 
+Status: implemented. The worker performs bounded breadth-first same-origin discovery with conservative route filtering, scans each eligible page through the M4 browser boundary, persists coverage, and reconciles versioned issue identities only under route-level comparable-scan rules. Tenant-scoped issue APIs support pagination, filters, ignore, and restore.
+
 Add bounded same-origin discovery, route normalization, stable locator/evidence hashing, versioned fingerprints, occurrences, fixed/regressed transitions, ignored state, and comparable-scan safeguards.
 
 Tests: crawl boundaries, deduplication, DOM reorder stability, lifecycle scenarios, and incomplete scans not marking fixes.

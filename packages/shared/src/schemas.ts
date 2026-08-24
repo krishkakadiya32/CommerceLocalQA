@@ -159,11 +159,12 @@ export const issueQuerySchema = z
   })
   .strict();
 
-export const updateIssueSchema = z
-  .discriminatedUnion('action', [
-    z.object({ action: z.literal('ignore'), reason: z.string().trim().min(1).max(500).optional() }).strict(),
-    z.object({ action: z.literal('unignore') }).strict(),
-  ]);
+export const updateIssueSchema = z.discriminatedUnion('action', [
+  z
+    .object({ action: z.literal('ignore'), reason: z.string().trim().min(1).max(500).optional() })
+    .strict(),
+  z.object({ action: z.literal('unignore') }).strict(),
+]);
 
 export const idempotencyKeySchema = z
   .string()

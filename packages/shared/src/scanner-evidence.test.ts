@@ -40,4 +40,22 @@ describe('scanner evidence minimization and fingerprinting', () => {
     );
     expect(evidenceHash('<img id="hero" src="private">', 'missing alt')).toHaveLength(64);
   });
+
+  it('keeps stable semantic identity across DOM reordering and rejects generated ids', () => {
+    const before = normalizeStableLocator(
+      ['main > div:nth-child(2) > button[data-testid="buy"]'],
+      '<button data-testid="buy">',
+      'x',
+    );
+    const after = normalizeStableLocator(
+      ['main > div:nth-child(9) > button[data-testid="buy"]'],
+      '<button data-testid="buy">',
+      'x',
+    );
+    expect(before).toBe('[data-testid="buy"]');
+    expect(after).toBe(before);
+    expect(normalizeStableLocator(['div#react-123456789'], '<div>', 'x')).not.toContain(
+      'react-123456789',
+    );
+  });
 });

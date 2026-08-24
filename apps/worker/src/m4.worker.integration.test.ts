@@ -106,6 +106,7 @@ describe('M4 worker persistence and lease heartbeat', () => {
       requestCount: 3,
       responseBytes: 1_024,
       blockedRequestCount: 1,
+      discoveredLinks: [],
       findings: [
         {
           axeRuleId: 'image-alt',

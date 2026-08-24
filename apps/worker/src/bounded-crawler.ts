@@ -1,7 +1,4 @@
-import {
-  MAX_CRAWL_QUEUE_MULTIPLIER,
-  type ScanBudget,
-} from '@accesspulse/shared';
+import { MAX_CRAWL_QUEUE_MULTIPLIER, type ScanBudget } from '@accesspulse/shared';
 import { eligibleCrawlUrl } from '@accesspulse/shared/crawl-policy';
 import { normalizeCrawlUrl } from '@accesspulse/shared/network-security';
 

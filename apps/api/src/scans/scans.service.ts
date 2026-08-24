@@ -1,10 +1,13 @@
 import {
+  CRAWL_SCOPE_VERSION,
+  SCANNER_VERSION,
   SCAN_AUDIT_ACTIONS,
   SCAN_CONTRACT_VERSION,
   idempotencyKeySchema,
   scanJobSchema,
   type RequestScanInput,
 } from '@accesspulse/shared';
+import { FINGERPRINT_VERSION } from '@accesspulse/shared/scanner-evidence';
 import { NetworkSecurityError } from '@accesspulse/shared/network-security';
 import { Injectable } from '@nestjs/common';
 
@@ -34,9 +37,16 @@ const scanSelection = {
   attemptCount: true,
   pagesScanned: true,
   requestsMade: true,
+  coverageComplete: true,
+  pagesDiscovered: true,
+  pagesAttempted: true,
+  pagesCompleted: true,
+  pagesFailed: true,
+  budgetExhausted: true,
+  partialReason: true,
   pages: {
     orderBy: { createdAt: 'asc' as const },
-    take: 1,
+    take: 25,
     select: {
       id: true,
       finalUrl: true,
@@ -48,6 +58,8 @@ const scanSelection = {
       requestCount: true,
       responseBytes: true,
       durationMs: true,
+      depth: true,
+      discoveryParentUrl: true,
       failureCode: true,
       completedAt: true,
     },
@@ -59,7 +71,7 @@ const scanDetailSelection = {
   ...scanSelection,
   pages: {
     orderBy: { createdAt: 'asc' as const },
-    take: 1,
+    take: 25,
     select: {
       ...scanSelection.pages.select,
       occurrences: {
@@ -203,6 +215,9 @@ export class ScansService {
           idempotencyKey: key.data,
           trigger: 'manual',
           configSnapshot: budget,
+          scannerVersion: SCANNER_VERSION,
+          fingerprintVersion: FINGERPRINT_VERSION,
+          crawlScopeVersion: CRAWL_SCOPE_VERSION,
         },
         select: scanSelection,
       });

@@ -18,6 +18,7 @@ import {
   type BrowserPolicyFactory,
   type ChromiumLauncher,
 } from './single-page-scanner.js';
+import { BoundedCrawler } from './bounded-crawler.js';
 
 const baseBudget: ScanBudget = {
   version: 1,
@@ -97,6 +98,38 @@ describe('bounded Playwright single-page scanner', { timeout: 45_000 }, () => {
           .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
           .end(
             '<!doctype html><html lang="en"><head><title>Known violations</title></head><body><main><h1>Fixture</h1><img id="hero" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><button id="empty-button"></button></main></body></html>',
+          );
+        return;
+      }
+      if (path === '/crawl') {
+        response
+          .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+          .end(
+            '<!doctype html><html lang="en"><head><title>Crawl root</title></head><body><main><h1>Root</h1><a href="/about">About</a><a href="/about#team">Duplicate</a><a href="/pricing?utm_source=test">Pricing</a><a href="/products?product=123">Product</a><a href="/logout">Logout</a><a href="https://other.example.test/page">Other origin</a></main></body></html>',
+          );
+        return;
+      }
+      if (path === '/about') {
+        response
+          .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+          .end(
+            '<!doctype html><html lang="en"><head><title>About</title></head><body><main><h1>About</h1></main></body></html>',
+          );
+        return;
+      }
+      if (path.startsWith('/pricing')) {
+        response
+          .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+          .end(
+            '<!doctype html><html lang="en"><head><title>Pricing</title></head><body><main><h1>Pricing</h1><img id="pricing-hero"></main></body></html>',
+          );
+        return;
+      }
+      if (path.startsWith('/products?product=123')) {
+        response
+          .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+          .end(
+            '<!doctype html><html lang="en"><head><title>Product</title></head><body><main><h1>Product</h1></main></body></html>',
           );
         return;
       }
@@ -295,5 +328,37 @@ describe('bounded Playwright single-page scanner', { timeout: 45_000 }, () => {
       SinglePageScannerError,
     );
     expect(privateHits).toBe(0);
+  });
+
+  it('runs a real bounded multi-page Playwright and axe crawl with normalized discovery', async () => {
+    const startUrl = `${origin}/crawl`;
+    const result = await new BoundedCrawler(scannerFor(startUrl)).crawl('site-a', startUrl, {
+      ...baseBudget,
+      maximumPages: 4,
+      maximumCrawlDepth: 1,
+      crawlerConcurrency: 2,
+      maximumTotalRuntimeMs: 30_000,
+    });
+    expect(result).toMatchObject({
+      pagesDiscovered: 4,
+      pagesAttempted: 4,
+      pagesCompleted: 4,
+      pagesFailed: 0,
+      coverageComplete: true,
+    });
+    const routes = result.pages
+      .filter((page) => page.outcome === 'completed')
+      .map((page) => page.result.normalizedRoute);
+    expect(routes).toEqual(
+      expect.arrayContaining(['/crawl', '/about', '/pricing', '/products?product=123']),
+    );
+    const pricing = result.pages.find(
+      (page) => page.outcome === 'completed' && page.result.normalizedRoute === '/pricing',
+    );
+    expect(
+      pricing?.outcome === 'completed'
+        ? pricing.result.findings.map(({ axeRuleId }) => axeRuleId)
+        : [],
+    ).toContain('image-alt');
   });
 });

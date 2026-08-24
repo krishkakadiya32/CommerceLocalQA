@@ -30,9 +30,16 @@ describe('M5 crawl URL policy', () => {
     expect(eligibleCrawlUrl(origin, origin, path)).toBeNull();
   });
 
-  it.each(['mailto:a@example.test', 'tel:123', 'javascript:alert(1)', 'data:text/plain,x', 'file:///x', 'ftp://example.test/x', 'https://other.test/x'])(
-    'rejects unsupported or cross-origin URL %s',
-    (url) => expect(eligibleCrawlUrl(origin, origin, url)).toBeNull(),
+  it.each([
+    'mailto:a@example.test',
+    'tel:123',
+    'javascript:alert(1)',
+    'data:text/plain,x',
+    'file:///x',
+    'ftp://example.test/x',
+    'https://other.test/x',
+  ])('rejects unsupported or cross-origin URL %s', (url) =>
+    expect(eligibleCrawlUrl(origin, origin, url)).toBeNull(),
   );
 
   it('does not over-block public checkout and content routes', () => {

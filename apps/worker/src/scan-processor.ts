@@ -66,7 +66,7 @@ export class ScanProcessor {
       },
     });
     if (!scan) throw new Error('SCAN_TENANT_RELATION_MISMATCH');
-    if (['completed', 'failed', 'cancelled'].includes(scan.status)) {
+    if (['completed', 'partial', 'failed', 'cancelled'].includes(scan.status)) {
       return { scanId: scan.id, state: scan.status, duplicateDelivery: true };
     }
 
@@ -173,16 +173,16 @@ export class ScanProcessor {
         scanId: payload.scanId,
         siteId: payload.siteId,
         organizationId: payload.organizationId,
-        state: 'completed',
+        state: result.coverageComplete ? 'completed' : 'partial',
         durationMs: Date.now() - started,
         requestCount: result.requestsMade,
         issueCount: result.pages.reduce(
-          (total, page) =>
-            total + (page.outcome === 'completed' ? page.result.findings.length : 0),
+          (total, page) => total + (page.outcome === 'completed' ? page.result.findings.length : 0),
           0,
         ),
         pagesCompleted: result.pagesCompleted,
         pagesFailed: result.pagesFailed,
+        partialReason: result.partialReason,
       });
       return {
         scanId: payload.scanId,
@@ -235,81 +235,175 @@ export class ScanProcessor {
       });
       if (!owned) return false;
       const completedAt = new Date();
-      const page = await transaction.scannedPage.create({
-        data: {
-          organizationId: payload.organizationId,
-          siteId: payload.siteId,
-          scanId: payload.scanId,
-          normalizedRoute: result.normalizedRoute,
-          finalUrl: result.finalUrl,
-          httpStatus: result.httpStatus,
-          title: result.title,
-          outcome: 'completed',
-          issueCount: result.findings.length,
-          requestCount: result.requestCount,
-          responseBytes: result.responseBytes,
-          durationMs: result.durationMs,
-          startedAt: new Date(started),
-          completedAt,
-        },
-      });
-      for (const finding of result.findings) {
-        const issue = await transaction.accessibilityIssue.upsert({
-          where: {
-            siteId_fingerprintVersion_fingerprint: {
+      const successfullyScannedRoutes = new Set<string>();
+      let issueCount = 0;
+      for (const crawledPage of result.pages) {
+        if (crawledPage.outcome === 'failed') {
+          await transaction.scannedPage.create({
+            data: {
+              organizationId: payload.organizationId,
               siteId: payload.siteId,
-              fingerprintVersion: FINGERPRINT_VERSION,
-              fingerprint: finding.fingerprint,
+              scanId: payload.scanId,
+              normalizedRoute: normalizePageRoute(crawledPage.metrics.finalUrl),
+              finalUrl: crawledPage.metrics.finalUrl,
+              outcome: 'failed',
+              failureCode: crawledPage.failureCode,
+              requestCount: crawledPage.metrics.requestCount,
+              responseBytes: crawledPage.metrics.responseBytes,
+              durationMs: crawledPage.metrics.durationMs,
+              depth: crawledPage.depth,
+              discoveryParentUrl: crawledPage.parentUrl,
+              crawlKey: crawledPage.crawlKey,
+              completedAt,
             },
-          },
-          create: {
-            organizationId: payload.organizationId,
-            siteId: payload.siteId,
-            fingerprintVersion: FINGERPRINT_VERSION,
-            fingerprint: finding.fingerprint,
-            normalizedRoute: result.normalizedRoute,
-            axeRuleId: finding.axeRuleId,
-            impact: finding.impact,
-            title: finding.title,
-            description: finding.description,
-            helpUrl: finding.helpUrl,
-            axeTags: finding.tags,
-            firstSeenScanId: payload.scanId,
-            lastSeenScanId: payload.scanId,
-          },
-          update: {
-            lastSeenScanId: payload.scanId,
-            impact: finding.impact,
-            title: finding.title,
-            description: finding.description,
-            helpUrl: finding.helpUrl,
-            axeTags: finding.tags,
-          },
-        });
-        await transaction.issueOccurrence.create({
+          });
+          continue;
+        }
+        const pageResult = crawledPage.result;
+        successfullyScannedRoutes.add(pageResult.normalizedRoute);
+        const page = await transaction.scannedPage.create({
           data: {
             organizationId: payload.organizationId,
             siteId: payload.siteId,
             scanId: payload.scanId,
-            scannedPageId: page.id,
-            issueId: issue.id,
-            impact: finding.impact,
-            stableLocator: finding.stableLocator,
-            evidenceHash: finding.evidenceHash,
-            summary: finding.failureSummary,
-            htmlSnippet: finding.htmlSnippet,
-            axeTarget: finding.axeTarget,
+            normalizedRoute: pageResult.normalizedRoute,
+            finalUrl: pageResult.finalUrl,
+            httpStatus: pageResult.httpStatus,
+            title: pageResult.title,
+            outcome: 'completed',
+            issueCount: pageResult.findings.length,
+            requestCount: pageResult.requestCount,
+            responseBytes: pageResult.responseBytes,
+            durationMs: pageResult.durationMs,
+            depth: crawledPage.depth,
+            discoveryParentUrl: crawledPage.parentUrl,
+            crawlKey: crawledPage.crawlKey,
+            startedAt: new Date(completedAt.getTime() - pageResult.durationMs),
+            completedAt,
           },
         });
+        for (const finding of pageResult.findings) {
+          issueCount += 1;
+          const existing = await transaction.accessibilityIssue.findUnique({
+            where: {
+              siteId_fingerprintVersion_fingerprint: {
+                siteId: payload.siteId,
+                fingerprintVersion: FINGERPRINT_VERSION,
+                fingerprint: finding.fingerprint,
+              },
+            },
+          });
+          const transition = existing
+            ? lifecycleWhenSeen(existing.status, existing.ignoredPreviousStatus)
+            : null;
+          const issue = existing
+            ? await transaction.accessibilityIssue.update({
+                where: { id: existing.id },
+                data: {
+                  status: transition!.status,
+                  ignoredPreviousStatus: transition!.ignoredPreviousStatus,
+                  lastSeenScanId: payload.scanId,
+                  lastSeenAt: completedAt,
+                  regressedAt: transition!.regressed ? completedAt : existing.regressedAt,
+                  fixedAt: transition!.regressed ? null : existing.fixedAt,
+                  impact: finding.impact,
+                  title: finding.title,
+                  description: finding.description,
+                  helpUrl: finding.helpUrl,
+                  axeTags: finding.tags,
+                },
+              })
+            : await transaction.accessibilityIssue.create({
+                data: {
+                  organizationId: payload.organizationId,
+                  siteId: payload.siteId,
+                  fingerprintVersion: FINGERPRINT_VERSION,
+                  fingerprint: finding.fingerprint,
+                  normalizedRoute: pageResult.normalizedRoute,
+                  axeRuleId: finding.axeRuleId,
+                  impact: finding.impact,
+                  title: finding.title,
+                  description: finding.description,
+                  helpUrl: finding.helpUrl,
+                  axeTags: finding.tags,
+                  firstSeenScanId: payload.scanId,
+                  lastSeenScanId: payload.scanId,
+                  firstSeenAt: completedAt,
+                  lastSeenAt: completedAt,
+                },
+              });
+          await transaction.issueOccurrence.create({
+            data: {
+              organizationId: payload.organizationId,
+              siteId: payload.siteId,
+              scanId: payload.scanId,
+              scannedPageId: page.id,
+              issueId: issue.id,
+              impact: finding.impact,
+              stableLocator: finding.stableLocator,
+              evidenceHash: finding.evidenceHash,
+              summary: finding.failureSummary,
+              htmlSnippet: finding.htmlSnippet,
+              axeTarget: finding.axeTarget,
+            },
+          });
+        }
       }
+      const currentComparable = {
+        status: result.coverageComplete ? 'completed' : 'partial',
+        coverageComplete: result.coverageComplete,
+        scannerVersion: SCANNER_VERSION,
+        fingerprintVersion: FINGERPRINT_VERSION,
+        crawlScopeVersion: CRAWL_SCOPE_VERSION,
+        configSnapshot: payload.budget,
+      };
+      const missingCandidates = await transaction.accessibilityIssue.findMany({
+        where: {
+          organizationId: payload.organizationId,
+          siteId: payload.siteId,
+          fingerprintVersion: FINGERPRINT_VERSION,
+          status: { in: ['open', 'regressed'] },
+          lastSeenScanId: { not: payload.scanId },
+          normalizedRoute: { in: [...successfullyScannedRoutes] },
+        },
+        include: { lastSeenScan: true },
+      });
+      for (const issue of missingCandidates) {
+        if (
+          canMarkIssueFixed({
+            current: currentComparable,
+            previous: issue.lastSeenScan,
+            issueFingerprintVersion: issue.fingerprintVersion,
+            issueRoute: issue.normalizedRoute,
+            successfullyScannedRoutes,
+            parseBudget: (value) => scanBudgetSchema.safeParse(value).data ?? null,
+          })
+        ) {
+          await transaction.accessibilityIssue.update({
+            where: { id: issue.id },
+            data: { status: 'fixed', fixedAt: completedAt },
+          });
+        }
+      }
+      const terminalStatus = result.coverageComplete ? 'completed' : 'partial';
       await transaction.scan.update({
         where: { id: payload.scanId },
         data: {
-          status: 'completed',
-          completedAt,
+          status: terminalStatus,
+          completedAt: result.coverageComplete ? completedAt : null,
           finishedAt: completedAt,
-          pagesScanned: 1,
-          requestsMade: result.requestCount,
+          scannerVersion: SCANNER_VERSION,
+          fingerprintVersion: FINGERPRINT_VERSION,
+          crawlScopeVersion: CRAWL_SCOPE_VERSION,
+          coverageComplete: result.coverageComplete,
+          pagesDiscovered: result.pagesDiscovered,
+          pagesAttempted: result.pagesAttempted,
+          pagesCompleted: result.pagesCompleted,
+          pagesFailed: result.pagesFailed,
+          pagesScanned: result.pagesCompleted,
+          requestsMade: result.requestsMade,
+          budgetExhausted: result.budgetExhausted,
+          partialReason: result.partialReason,
           leaseToken: null,
           leaseExpiresAt: null,
         },
@@ -323,8 +417,12 @@ export class ScanProcessor {
           metadata: {
             siteId: payload.siteId,
             durationMs: Date.now() - started,
-            requestCount: result.requestCount,
-            issueCount: result.findings.length,
+            requestCount: result.requestsMade,
+            issueCount,
+            pagesCompleted: result.pagesCompleted,
+            pagesFailed: result.pagesFailed,
+            coverageComplete: result.coverageComplete,
+            partialReason: result.partialReason,
           },
           correlationId: `worker-${queueJobId}`,
         },
@@ -379,6 +477,14 @@ export class ScanProcessor {
           errorCode: failureCode,
           failedAt,
           finishedAt: failedAt,
+          scannerVersion: SCANNER_VERSION,
+          fingerprintVersion: FINGERPRINT_VERSION,
+          crawlScopeVersion: CRAWL_SCOPE_VERSION,
+          coverageComplete: false,
+          pagesDiscovered: 1,
+          pagesAttempted: 1,
+          pagesFailed: 1,
+          partialReason: failureCode,
           ...(error instanceof SinglePageScannerError
             ? { requestsMade: error.metrics.requestCount }
             : {}),

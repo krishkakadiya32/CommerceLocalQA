@@ -69,6 +69,7 @@ const fixtureScanner: SinglePageScannerContract = {
       requestCount: 1,
       responseBytes: 100,
       blockedRequestCount: 0,
+      discoveredLinks: [],
       findings: [],
     }),
 };

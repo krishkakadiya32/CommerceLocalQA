@@ -61,6 +61,13 @@ interface ScanPayload {
   startedAt: string | null;
   finishedAt: string | null;
   errorCode: string | null;
+  coverageComplete: boolean;
+  pagesDiscovered: number;
+  pagesAttempted: number;
+  pagesCompleted: number;
+  pagesFailed: number;
+  budgetExhausted: boolean;
+  partialReason: string | null;
   pages: Array<{
     id: string;
     finalUrl: string;
@@ -77,6 +84,22 @@ interface ScanPayload {
     }>;
   }>;
   _count: { pages: number; occurrences: number };
+}
+
+interface IssuePayload {
+  id: string;
+  axeRuleId: string;
+  impact: string;
+  title: string;
+  normalizedRoute: string;
+  status: 'open' | 'fixed' | 'regressed' | 'ignored' | 'needs_manual_review';
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+interface IssueListPayload {
+  items: IssuePayload[];
+  total: number;
 }
 
 function formText(form: FormData, field: string): string {
@@ -109,6 +132,7 @@ export function AccessPulseApp() {
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
   const [scans, setScans] = useState<ScanPayload[]>([]);
   const [latestScanDetail, setLatestScanDetail] = useState<ScanPayload | null>(null);
+  const [issues, setIssues] = useState<IssuePayload[]>([]);
   const [scanRequesting, setScanRequesting] = useState(false);
   const scanIdempotencyKey = useRef<string | null>(null);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -148,25 +172,35 @@ export function AccessPulseApp() {
     const history = await apiRequest<ScanPayload[]>(`/v1/sites/${siteId}/scans`);
     setScans(history);
     const latest = history[0];
-    if (latest && (latest.status === 'completed' || latest.status === 'failed')) {
+    if (
+      latest &&
+      (latest.status === 'completed' || latest.status === 'partial' || latest.status === 'failed')
+    ) {
       setLatestScanDetail(await apiRequest<ScanPayload>(`/v1/scans/${latest.id}`));
     } else {
       setLatestScanDetail(null);
     }
   }, []);
 
+  const refreshIssues = useCallback(async (siteId: string) => {
+    const payload = await apiRequest<IssueListPayload>(`/v1/sites/${siteId}/issues?limit=100`);
+    setIssues(payload.items);
+  }, []);
+
   useEffect(() => {
     if (!selectedSite) {
       setScans([]);
       setLatestScanDetail(null);
+      setIssues([]);
       return;
     }
     void refreshScans(selectedSite.id).catch(() => setScans([]));
+    void refreshIssues(selectedSite.id).catch(() => setIssues([]));
     const interval = window.setInterval(() => {
       void refreshScans(selectedSite.id).catch(() => undefined);
     }, 2_000);
     return () => window.clearInterval(interval);
-  }, [refreshScans, selectedSite]);
+  }, [refreshIssues, refreshScans, selectedSite]);
 
   async function submitAuthentication(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -185,6 +219,20 @@ export function AccessPulseApp() {
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Authentication failed.');
+    }
+  }
+
+  async function changeIssueStatus(issue: IssuePayload): Promise<void> {
+    if (!selectedSite) return;
+    setError(null);
+    try {
+      await apiRequest(`/v1/issues/${issue.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: issue.status === 'ignored' ? 'unignore' : 'ignore' }),
+      });
+      await refreshIssues(selectedSite.id);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Issue update failed.');
     }
   }
 
@@ -326,6 +374,7 @@ export function AccessPulseApp() {
       });
       scanIdempotencyKey.current = null;
       await refreshScans(selectedSite.id);
+      await refreshIssues(selectedSite.id);
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Scan request failed.');
@@ -627,11 +676,11 @@ export function AccessPulseApp() {
                   </div>
                   <div className="scan-box" aria-labelledby="scan-history-title">
                     <div>
-                      <h3 id="scan-history-title">Single-page automated scans</h3>
+                      <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
                       <p>
-                        Each scan checks only the verified starting page. Automated testing detects
-                        only a subset of accessibility issues. Human evaluation is required for a
-                        complete assessment.
+                        Each scan checks a limited set of eligible public pages on the verified
+                        origin. Automated testing detects only a subset of accessibility issues.
+                        Human evaluation is required for a complete assessment.
                       </p>
                     </div>
                     <button
@@ -647,7 +696,7 @@ export function AccessPulseApp() {
                       </p>
                     ) : null}
                     {scans.length === 0 ? (
-                      <p>No single-page scan history yet.</p>
+                      <p>No crawl scan history yet.</p>
                     ) : (
                       <ul className="scan-history">
                         {scans.map((scan) => (
@@ -659,33 +708,72 @@ export function AccessPulseApp() {
                               <small>{new Date(scan.createdAt).toLocaleString()}</small>
                             </span>
                             {scan.errorCode ? <code>{scan.errorCode}</code> : null}
-                            {scan.pages[0] ? (
-                              <small>
-                                {scan.pages[0].issueCount} automated issue
-                                {scan.pages[0].issueCount === 1 ? '' : 's'} ·{' '}
-                                {scan.pages[0].finalUrl}
-                              </small>
-                            ) : null}
+                            <small>
+                              {scan.pagesCompleted}/{scan.pagesDiscovered} pages completed ·{' '}
+                              {scan._count.occurrences} automated issue occurrence
+                              {scan._count.occurrences === 1 ? '' : 's'} · coverage{' '}
+                              {scan.coverageComplete ? 'complete' : 'partial'}
+                            </small>
+                            {scan.partialReason ? <code>{scan.partialReason}</code> : null}
                           </li>
                         ))}
                       </ul>
                     )}
-                    {latestScanDetail?.pages[0]?.occurrences?.length ? (
+                    {latestScanDetail?.pages.some((page) => page.occurrences?.length) ? (
                       <div className="issue-summary">
                         <h4>Latest automated findings</h4>
                         <ul>
-                          {latestScanDetail.pages[0].occurrences.map((occurrence) => (
-                            <li key={occurrence.id}>
-                              <strong>{occurrence.issue.axeRuleId}</strong>
-                              <span>{occurrence.issue.title}</span>
-                              <small>{occurrence.impact}</small>
-                            </li>
-                          ))}
+                          {latestScanDetail.pages.flatMap((page) =>
+                            (page.occurrences ?? []).map((occurrence) => (
+                              <li key={occurrence.id}>
+                                <strong>{occurrence.issue.axeRuleId}</strong>
+                                <span>{occurrence.issue.title}</span>
+                                <small>
+                                  {occurrence.impact} · {page.finalUrl}
+                                </small>
+                              </li>
+                            )),
+                          )}
                         </ul>
                       </div>
                     ) : latestScanDetail?.status === 'completed' ? (
-                      <p>No axe-core violations were detected on the scanned page.</p>
+                      <p>No axe-core violations were detected on the completed crawl pages.</p>
                     ) : null}
+                  </div>
+                  <div className="scan-box" aria-labelledby="issues-title">
+                    <div>
+                      <h3 id="issues-title">Automated issue lifecycle</h3>
+                      <p>
+                        Issue status describes automated observations, not accessibility compliance.
+                      </p>
+                    </div>
+                    {issues.length === 0 ? (
+                      <p>No tracked automated issues yet.</p>
+                    ) : (
+                      <ul className="scan-history">
+                        {issues.map((issue) => (
+                          <li key={issue.id}>
+                            <span>
+                              <strong>{issue.axeRuleId}</strong>
+                              <small>
+                                {issue.normalizedRoute} · {issue.impact} · {issue.status}
+                              </small>
+                              <small>
+                                First {new Date(issue.firstSeenAt).toLocaleString()} · last{' '}
+                                {new Date(issue.lastSeenAt).toLocaleString()}
+                              </small>
+                            </span>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => void changeIssueStatus(issue)}
+                            >
+                              {issue.status === 'ignored' ? 'Unignore' : 'Ignore'}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                   <button
                     type="button"

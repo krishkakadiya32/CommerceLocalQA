@@ -1,11 +1,6 @@
 import type { ScanBudget } from '@accesspulse/shared';
 
-export type LifecycleStatus =
-  | 'open'
-  | 'fixed'
-  | 'regressed'
-  | 'ignored'
-  | 'needs_manual_review';
+export type LifecycleStatus = 'open' | 'fixed' | 'regressed' | 'ignored' | 'needs_manual_review';
 
 export function lifecycleWhenSeen(
   status: LifecycleStatus,

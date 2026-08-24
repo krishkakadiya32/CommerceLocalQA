@@ -83,6 +83,14 @@ The worker consumes only the persisted M3 budget. Total lifecycle, navigation, r
 
 M4 persists one `ScannedPage`, axe-supplied issue metadata, and one minimized occurrence per deterministic page/rule/target fingerprint. It stores no page body or screenshot. Screenshots remain deferred until M7 provides tenant-safe S3-compatible storage and retention. A completed M4 scan means one page loaded and axe finished; it is not a complete accessibility assessment or compliance certificate.
 
+## Same-origin crawl and issue lifecycle (M5)
+
+M5 wraps the M4 page scanner in a bounded breadth-first crawler. It starts at the verified Site URL, extracts anchor destinations from rendered DOM without clicking, resolves them against the final page URL, and admits only canonical same-origin HTTP(S) URLs. Crawl keys remove fragments, default ports, hostname case/trailing dots, and only known tracking parameters. Meaningful query parameters and path semantics remain intact. Exact conservative route/query patterns exclude sign-out, account/admin, password-reset, destructive checkout/cart, delete/remove, unsubscribe, and authentication callback actions.
+
+The queue is bounded to ten times the page budget, each page exposes at most 100 discovered anchors, and work runs in batches no larger than the trusted concurrency. Page failures are retained and crawling continues when safe. A scan is coverage-complete only when the admitted queue drains, every attempted page completes, and no page, discovery, page-count, or runtime budget is exhausted.
+
+Issue reconciliation is one lease-owned database transaction. Positive observations create `open`, keep active states, change `fixed` to `regressed`, and leave `ignored` ignored while adding an occurrence. Absence can change `open`/`regressed` to `fixed` only when current and last-seen scans are completed and coverage-complete, scanner/fingerprint/crawl-scope versions match, page/depth budget scope matches, and the issue's exact normalized route completed successfully. Partial, failed, cancelled, budget-exhausted, incompatible, and unvisited-route scans never mark issues fixed.
+
 ## Deferred decisions
 
 - Exact S3 provider and evidence retention tiers.

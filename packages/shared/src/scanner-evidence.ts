@@ -66,13 +66,15 @@ export function evidenceHash(snippet: string, failureSummary: string): string {
 }
 
 function stableSelectorPart(value: string): string | null {
-  const compacted = compact(value, 500)
+  let compacted = compact(value, 500)
     .replace(/:nth-(?:child|of-type)\([^)]*\)/gi, '')
     .replace(/\s*>\s*>/g, ' > ')
     .trim();
   if (!compacted || !/[a-z#[.]/i.test(compacted)) return null;
   const id = compacted.match(/#([\w-]+)/)?.[1];
   if (id && isStableId(id)) return `#${id}`;
+  if (id)
+    compacted = compacted.replace(new RegExp(`#${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), '');
   const stableAttribute = compacted.match(
     /\[(data-testid|data-test|data-qa|role)=["']?([^\]"']+)/i,
   );
