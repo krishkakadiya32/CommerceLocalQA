@@ -130,6 +130,41 @@ export const scanJobSchema = z
 
 export const scanIdParamsSchema = z.object({ scanId: identifierSchema }).strict();
 
+export const issueIdParamsSchema = z.object({ issueId: identifierSchema }).strict();
+
+export const issueStatusSchema = z.enum([
+  'open',
+  'fixed',
+  'regressed',
+  'ignored',
+  'needs_manual_review',
+]);
+
+export const issueImpactSchema = z.enum([
+  'minor',
+  'moderate',
+  'serious',
+  'critical',
+  'needs_review',
+]);
+
+export const issueQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    status: issueStatusSchema.optional(),
+    impact: issueImpactSchema.optional(),
+    rule: z.string().trim().min(1).max(100).optional(),
+    route: z.string().trim().min(1).max(2_048).optional(),
+  })
+  .strict();
+
+export const updateIssueSchema = z
+  .discriminatedUnion('action', [
+    z.object({ action: z.literal('ignore'), reason: z.string().trim().min(1).max(500).optional() }).strict(),
+    z.object({ action: z.literal('unignore') }).strict(),
+  ]);
+
 export const idempotencyKeySchema = z
   .string()
   .trim()
@@ -150,3 +185,5 @@ export type AddMembershipInput = z.infer<typeof addMembershipSchema>;
 export type UpdateMembershipInput = z.infer<typeof updateMembershipSchema>;
 export type CreateSiteInput = z.infer<typeof createSiteSchema>;
 export type UpdateSiteInput = z.infer<typeof updateSiteSchema>;
+export type IssueQueryInput = z.infer<typeof issueQuerySchema>;
+export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;

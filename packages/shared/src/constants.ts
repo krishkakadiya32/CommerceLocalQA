@@ -29,6 +29,10 @@ export const SCAN_QUEUE_NAME = 'accessibility-scans';
 
 export const SCAN_CONTRACT_VERSION = 2 as const;
 export const SCAN_BUDGET_VERSION = 1 as const;
+export const SCANNER_VERSION = 2 as const;
+export const CRAWL_SCOPE_VERSION = 1 as const;
+export const MAX_DISCOVERED_LINKS_PER_PAGE = 100;
+export const MAX_CRAWL_QUEUE_MULTIPLIER = 10;
 
 export const MVP_SCAN_LIMITS = {
   maximumPages: 25,
@@ -59,6 +63,11 @@ export const SCAN_AUDIT_ACTIONS = {
   completed: 'scan.completed',
   failed: 'scan.failed',
   cancelled: 'scan.cancelled',
+} as const;
+
+export const ISSUE_AUDIT_ACTIONS = {
+  ignored: 'issue.ignored',
+  unignored: 'issue.unignored',
 } as const;
 
 export const SITE_AUDIT_ACTIONS = {

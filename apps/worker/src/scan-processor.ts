@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 import type { DatabaseClient } from '@accesspulse/db';
-import { SCAN_AUDIT_ACTIONS, scanBudgetSchema, type ScanJob } from '@accesspulse/shared';
+import {
+  CRAWL_SCOPE_VERSION,
+  SCANNER_VERSION,
+  SCAN_AUDIT_ACTIONS,
+  scanBudgetSchema,
+  type ScanJob,
+} from '@accesspulse/shared';
 import { FINGERPRINT_VERSION, normalizePageRoute } from '@accesspulse/shared/scanner-evidence';
 import {
   NetworkSecurityError,
@@ -12,8 +18,9 @@ import {
   PlaywrightSinglePageScanner,
   SinglePageScannerError,
   type SinglePageScannerContract,
-  type SinglePageScanResult,
 } from './single-page-scanner.js';
+import { BoundedCrawler, type CrawlResult } from './bounded-crawler.js';
+import { canMarkIssueFixed, lifecycleWhenSeen } from './issue-lifecycle.js';
 
 export interface WorkerDestinationValidator {
   validate(origin: string): Promise<void>;
@@ -147,7 +154,11 @@ export class ScanProcessor {
       }
       if (scan.site.archivedAt) throw new Error('SITE_ARCHIVED');
       await this.destination.validate(scan.site.origin);
-      const result = await this.scanner.scan(payload.siteId, scan.site.origin, persistedBudget);
+      const result = await new BoundedCrawler(this.scanner).crawl(
+        payload.siteId,
+        scan.site.origin,
+        persistedBudget,
+      );
       if (leaseLost) return { scanId: payload.scanId, state: 'lease_lost' as const };
       const completed = await this.persistSuccessfulScan(
         payload,
@@ -164,10 +175,20 @@ export class ScanProcessor {
         organizationId: payload.organizationId,
         state: 'completed',
         durationMs: Date.now() - started,
-        requestCount: result.requestCount,
-        issueCount: result.findings.length,
+        requestCount: result.requestsMade,
+        issueCount: result.pages.reduce(
+          (total, page) =>
+            total + (page.outcome === 'completed' ? page.result.findings.length : 0),
+          0,
+        ),
+        pagesCompleted: result.pagesCompleted,
+        pagesFailed: result.pagesFailed,
       });
-      return { scanId: payload.scanId, state: 'completed' as const, duplicateDelivery: false };
+      return {
+        scanId: payload.scanId,
+        state: result.coverageComplete ? ('completed' as const) : ('partial' as const),
+        duplicateDelivery: false,
+      };
     } catch (error) {
       const failureCode = this.failureCode(error);
       await this.persistFailedScan(
@@ -199,7 +220,7 @@ export class ScanProcessor {
     queueJobId: string,
     leaseToken: string,
     started: number,
-    result: SinglePageScanResult,
+    result: CrawlResult,
   ): Promise<boolean> {
     return this.database.$transaction(async (transaction) => {
       const owned = await transaction.scan.findFirst({

@@ -19,6 +19,7 @@ import {
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 
 import type { ScanBudget } from '@accesspulse/shared';
+import { MAX_DISCOVERED_LINKS_PER_PAGE } from '@accesspulse/shared';
 
 export const SCANNER_FAILURE_CODES = {
   navigationTimeout: 'PAGE_NAVIGATION_TIMEOUT',
@@ -56,6 +57,7 @@ export interface SinglePageScanResult {
   requestCount: number;
   responseBytes: number;
   blockedRequestCount: number;
+  discoveredLinks: string[];
   findings: NormalizedFinding[];
 }
 
@@ -141,7 +143,12 @@ export function normalizeAxeResults(
 }
 
 export interface SinglePageScannerContract {
-  scan(siteId: string, siteOrigin: string, budget: ScanBudget): Promise<SinglePageScanResult>;
+  scan(
+    siteId: string,
+    siteOrigin: string,
+    budget: ScanBudget,
+    targetUrl?: string,
+  ): Promise<SinglePageScanResult>;
 }
 
 export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
@@ -154,14 +161,15 @@ export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
     siteId: string,
     siteOrigin: string,
     budget: ScanBudget,
+    targetUrl = siteOrigin,
   ): Promise<SinglePageScanResult> {
     const started = Date.now();
     const policy = this.policyFactory.create(siteOrigin);
     let initial: ValidatedDestination;
     try {
-      initial = await policy.validateInitialNavigation(siteOrigin);
+      initial = await policy.validateInitialNavigation(targetUrl);
     } catch (error) {
-      throw this.errorFor(error, started, siteOrigin, null, 0, 0);
+      throw this.errorFor(error, started, targetUrl, null, 0, 0);
     }
     const initialUrl = new URL(initial.url);
     let browser: Browser | undefined;
@@ -326,6 +334,14 @@ export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
         await page.evaluate(axeCore.source);
         const axeResults = await page.evaluate<AxeResults>('axe.run(document)');
         const findings = normalizeAxeResults(siteId, finalUrl, axeResults);
+        const discoveredLinks = await page.locator('a[href]').evaluateAll(
+          (elements, maximum) =>
+            elements
+              .slice(0, maximum)
+              .map((element) => (element as unknown as { href?: string }).href ?? '')
+              .filter(Boolean),
+          MAX_DISCOVERED_LINKS_PER_PAGE,
+        );
         return {
           normalizedRoute: normalizePageRoute(finalUrl),
           finalUrl,
@@ -335,6 +351,7 @@ export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
           requestCount,
           responseBytes,
           blockedRequestCount,
+          discoveredLinks,
           findings,
         };
       } catch (error) {

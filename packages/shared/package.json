@@ -16,6 +16,10 @@
     "./scanner-evidence": {
       "types": "./dist/scanner-evidence.d.ts",
       "default": "./dist/scanner-evidence.js"
+    },
+    "./crawl-policy": {
+      "types": "./dist/crawl-policy.d.ts",
+      "default": "./dist/crawl-policy.js"
     }
   },
   "scripts": {

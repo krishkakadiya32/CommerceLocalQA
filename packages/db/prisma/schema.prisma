@@ -223,6 +223,16 @@ model Scan {
   leaseExpiresAt   DateTime?
   pagesScanned     Int           @default(0)
   requestsMade     Int           @default(0)
+  scannerVersion   Int           @default(1)
+  fingerprintVersion Int         @default(1)
+  crawlScopeVersion Int          @default(1)
+  coverageComplete Boolean       @default(false)
+  pagesDiscovered  Int           @default(0)
+  pagesAttempted   Int           @default(0)
+  pagesCompleted   Int           @default(0)
+  pagesFailed      Int           @default(0)
+  budgetExhausted  Boolean       @default(false)
+  partialReason    String?
   organization     Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   site             Site          @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
   pages            ScannedPage[]
@@ -237,6 +247,7 @@ model Scan {
   @@index([organizationId, createdAt])
   @@index([siteId, createdAt])
   @@index([status, leaseExpiresAt])
+  @@index([organizationId, siteId, coverageComplete, createdAt])
 }
 
 model ScannedPage {
@@ -256,6 +267,9 @@ model ScannedPage {
   failureCode    String?
   startedAt      DateTime          @default(now())
   completedAt    DateTime?
+  depth          Int               @default(0)
+  discoveryParentUrl String?
+  crawlKey       String?
   createdAt      DateTime          @default(now())
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   site           Site              @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
@@ -266,6 +280,7 @@ model ScannedPage {
   @@unique([id, scanId, siteId, organizationId])
   @@index([organizationId, siteId, normalizedRoute])
   @@index([scanId, outcome, createdAt])
+  @@unique([scanId, crawlKey])
 }
 
 model AccessibilityIssue {
@@ -285,6 +300,12 @@ model AccessibilityIssue {
   firstSeenScanId   String
   lastSeenScanId    String
   ignoredReason     String?
+  ignoredPreviousStatus IssueStatus?
+  firstSeenAt       DateTime          @default(now())
+  lastSeenAt        DateTime          @default(now())
+  fixedAt           DateTime?
+  regressedAt       DateTime?
+  ignoredAt         DateTime?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -297,6 +318,7 @@ model AccessibilityIssue {
   @@unique([id, siteId, organizationId])
   @@index([organizationId, siteId, status, updatedAt])
   @@index([organizationId, siteId, axeRuleId, updatedAt])
+  @@index([organizationId, siteId, status, lastSeenAt])
 }
 
 model IssueOccurrence {
