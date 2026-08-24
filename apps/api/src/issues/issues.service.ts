@@ -30,6 +30,7 @@ const issueSelection = {
   ignoredAt: true,
   createdAt: true,
   updatedAt: true,
+  _count: { select: { occurrences: true } },
 };
 
 @Injectable()
@@ -42,18 +43,35 @@ export class IssuesService {
       select: { id: true },
     });
     if (!site) throw this.notFound('Site');
-    const where = {
+    const where: Prisma.AccessibilityIssueWhereInput = {
       organizationId: tenant.organizationId,
       siteId,
       ...(query.status ? { status: query.status } : {}),
       ...(query.impact ? { impact: query.impact } : {}),
       ...(query.rule ? { axeRuleId: query.rule } : {}),
       ...(query.route ? { normalizedRoute: query.route } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { title: { contains: query.search, mode: 'insensitive' as const } },
+              { axeRuleId: { contains: query.search, mode: 'insensitive' as const } },
+              { normalizedRoute: { contains: query.search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
     };
+    const orderField = {
+      lastSeen: 'lastSeenAt',
+      firstSeen: 'firstSeenAt',
+      impact: 'impact',
+      status: 'status',
+      route: 'normalizedRoute',
+      rule: 'axeRuleId',
+    }[query.sort];
     const [items, total] = await this.database.client.$transaction([
       this.database.client.accessibilityIssue.findMany({
         where,
-        orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }],
+        orderBy: [{ [orderField]: query.direction }, { id: 'asc' }],
         skip: (query.page - 1) * query.limit,
         take: query.limit,
         select: issueSelection,
@@ -79,8 +97,18 @@ export class IssuesService {
             stableLocator: true,
             summary: true,
             htmlSnippet: true,
+            evidenceHash: true,
+            axeTarget: true,
             createdAt: true,
             scannedPage: { select: { finalUrl: true, normalizedRoute: true } },
+            scan: {
+              select: {
+                status: true,
+                createdAt: true,
+                finishedAt: true,
+                coverageComplete: true,
+              },
+            },
           },
         },
       },

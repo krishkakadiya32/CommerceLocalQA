@@ -16,7 +16,7 @@ Every tenant-owned row belongs to an `Organization` directly or through a mandat
 - `ScannedPage`: scan-owned normalized route, final URL, HTTP status, timing, and bounded metadata.
 - `AccessibilityIssue`: durable site-owned identity and lifecycle state (`open`, `fixed`, `regressed`, `ignored`, `needs_manual_review`) with first/last seen scans.
 - `IssueOccurrence`: evidence that an issue appeared on a scanned page in a scan; includes bounded impact, locator, summary, evidence hash, and optional artifact key.
-- `ManualCheck`: organization/site-owned checklist result with status, guidance, optional assignee, notes, and review time.
+- `ManualCheck`: organization/site-owned, versioned human-checklist result with category, controlled status, guidance, optional reviewer, bounded plain-text notes, and review time.
 - `Subscription`: organization-owned Stripe customer/subscription references, plan, status, period, and entitlement snapshot.
 - `AuditLog`: organization-owned actor/action/target record with safe structured metadata and timestamp.
 
@@ -85,3 +85,5 @@ M4 uses the version-1 fingerprint helper but deliberately does not implement fix
 M5 adds immutable scanner, fingerprint, and crawl-scope versions to `Scan`; coverage counters, `coverageComplete`, `budgetExhausted`, and safe `partialReason`; and crawl depth, discovery parent, and unique crawl key to `ScannedPage`. `AccessibilityIssue` records explicit first/last-seen, fixed, regressed, and ignored timestamps plus the lifecycle state to restore after ignore. Indexes support tenant/Site coverage history and lifecycle queries.
 
 The M5 terminal success states are `completed` for complete coverage and `partial` for useful but incomplete results. A partial scan retains page findings but cannot supply absence evidence. Occurrence uniqueness remains `(scanId, scannedPageId, issueId)`. Finalization checks the active lease and performs pages, occurrences, lifecycle reconciliation, counters, and terminal state in one transaction, so duplicate delivery cannot repeat transitions.
+
+M6 adds immutable per-scan `newIssues`, `fixedIssues`, and `regressedIssues` summary counters. Manual checks carry `checklistVersion` and `category`; `(siteId, checklistVersion, key)` remains unique, making repeated initialization idempotent and future checklist revisions explicit. Reviewer identity uses the existing assignee relation, and non-reviewed state clears reviewer, review timestamp, and note.

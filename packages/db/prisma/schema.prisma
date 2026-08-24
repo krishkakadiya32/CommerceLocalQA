@@ -233,6 +233,9 @@ model Scan {
   pagesFailed      Int           @default(0)
   budgetExhausted  Boolean       @default(false)
   partialReason    String?
+  newIssues        Int           @default(0)
+  fixedIssues      Int           @default(0)
+  regressedIssues  Int           @default(0)
   organization     Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   site             Site          @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
   pages            ScannedPage[]
@@ -352,6 +355,8 @@ model ManualCheck {
   organizationId String
   siteId         String
   checkKey       String
+  checklistVersion Int            @default(1)
+  category       String            @default("general")
   title          String
   guidance       String
   status         ManualCheckStatus @default(not_started)
@@ -366,6 +371,7 @@ model ManualCheck {
 
   @@unique([siteId, checkKey])
   @@index([organizationId, siteId, status])
+  @@index([organizationId, siteId, checklistVersion, category])
 }
 
 model Subscription {

@@ -70,6 +70,10 @@ export const ISSUE_AUDIT_ACTIONS = {
   unignored: 'issue.unignored',
 } as const;
 
+export const MANUAL_CHECK_AUDIT_ACTIONS = {
+  updated: 'manual_check.updated',
+} as const;
+
 export const SITE_AUDIT_ACTIONS = {
   created: 'site.created',
   updated: 'site.updated',

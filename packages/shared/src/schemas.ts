@@ -156,6 +156,11 @@ export const issueQuerySchema = z
     impact: issueImpactSchema.optional(),
     rule: z.string().trim().min(1).max(100).optional(),
     route: z.string().trim().min(1).max(2_048).optional(),
+    search: z.string().trim().min(1).max(200).optional(),
+    sort: z
+      .enum(['lastSeen', 'firstSeen', 'impact', 'status', 'route', 'rule'])
+      .default('lastSeen'),
+    direction: z.enum(['asc', 'desc']).default('desc'),
   })
   .strict();
 
@@ -165,6 +170,31 @@ export const updateIssueSchema = z.discriminatedUnion('action', [
     .strict(),
   z.object({ action: z.literal('unignore') }).strict(),
 ]);
+
+export const scanHistoryQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+    status: z.enum(['queued', 'running', 'completed', 'partial', 'failed', 'cancelled']).optional(),
+  })
+  .strict();
+
+export const manualCheckIdParamsSchema = z.object({ manualCheckId: identifierSchema }).strict();
+
+export const manualCheckStatusSchema = z.enum([
+  'not_started',
+  'pass',
+  'fail',
+  'not_applicable',
+  'needs_review',
+]);
+
+export const updateManualCheckSchema = z
+  .object({
+    status: manualCheckStatusSchema,
+    notes: z.string().trim().max(2_000).nullable().optional(),
+  })
+  .strict();
 
 export const idempotencyKeySchema = z
   .string()
@@ -188,3 +218,5 @@ export type CreateSiteInput = z.infer<typeof createSiteSchema>;
 export type UpdateSiteInput = z.infer<typeof updateSiteSchema>;
 export type IssueQueryInput = z.infer<typeof issueQuerySchema>;
 export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;
+export type ScanHistoryQueryInput = z.infer<typeof scanHistoryQuerySchema>;
+export type UpdateManualCheckInput = z.infer<typeof updateManualCheckSchema>;

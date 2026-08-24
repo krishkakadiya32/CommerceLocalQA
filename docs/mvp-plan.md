@@ -46,6 +46,8 @@ Tests: crawl boundaries, deduplication, DOM reorder stability, lifecycle scenari
 
 ## M6 — Dashboard and manual review
 
+Status: implemented. Tenant-scoped aggregate APIs power accessible organization/Site dashboards, bounded scan history and evidence views. A versioned deterministic human-review checklist remains separate from axe findings, with controlled reviewer states and audit-safe notes.
+
 Build accessible organization/site dashboards, scan history, issue evidence and filters, ignore/restore actions, manual checklist, regressions, and clear limitations/disclaimer UI.
 
 Tests: component/accessibility tests, tenant-aware server actions/API calls, empty/error/loading states, and end-to-end critical paths.

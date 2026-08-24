@@ -22,7 +22,8 @@ body {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 button {
@@ -49,13 +50,28 @@ a:focus-visible {
   outline-offset: 3px;
 }
 input,
-select {
+select,
+textarea {
   background: white;
   border: 1px solid #8f9b92;
   border-radius: 0.4rem;
   color: var(--ink);
   padding: 0.7rem 0.75rem;
   width: 100%;
+}
+textarea {
+  resize: vertical;
+}
+.skip-link {
+  background: white;
+  left: 1rem;
+  padding: 0.7rem 1rem;
+  position: fixed;
+  top: -5rem;
+  z-index: 10;
+}
+.skip-link:focus {
+  top: 1rem;
 }
 label {
   display: grid;
@@ -208,8 +224,22 @@ aside {
 .metric-grid {
   display: grid;
   gap: 1rem;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   margin: 2rem 0;
+}
+.metric-warning {
+  border-left: 5px solid var(--danger) !important;
+}
+.compact-metrics {
+  margin-block: 1.25rem;
+}
+.coverage-warning {
+  background: #fff2cf;
+  border-left: 5px solid #9b6900;
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0;
+  padding: 0.8rem 1rem;
 }
 .metric-grid article {
   background: var(--panel);
@@ -433,6 +463,104 @@ aside {
   background: #fce8e8;
   color: var(--danger);
 }
+.status-regressed,
+.status-open,
+.status-fail {
+  background: #fce8e8;
+  color: var(--danger);
+}
+.status-fixed,
+.status-pass {
+  background: var(--lime);
+  color: var(--green-dark);
+}
+.status-ignored,
+.status-not_applicable {
+  background: #e7e7e7;
+  color: #333;
+}
+.status-partial,
+.status-needs_review,
+.status-needs_manual_review {
+  background: #fff2cf;
+  color: #664500;
+}
+.filter-form {
+  align-items: end;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(220px, 1fr) minmax(180px, 0.5fr);
+  margin-top: 1rem;
+}
+.pagination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  margin-top: 1rem;
+}
+.detail-panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  margin-top: 1rem;
+  padding: 1rem;
+}
+.detail-heading {
+  align-items: start;
+  display: flex;
+  justify-content: space-between;
+}
+.detail-heading h4 {
+  margin-top: 0;
+}
+.page-list,
+.evidence-list,
+.manual-check-list {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+}
+.page-list li,
+.evidence-list li {
+  border-left: 4px solid var(--green);
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.7rem;
+}
+.evidence-list code,
+.page-list code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.progress-track {
+  background: #dfe5dd;
+  border-radius: 999px;
+  height: 0.7rem;
+  overflow: hidden;
+}
+.progress-track span {
+  background: var(--green);
+  display: block;
+  height: 100%;
+}
+.manual-check-list > li {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.8fr);
+  padding: 1rem;
+}
+.manual-check-list h4 {
+  margin: 0.5rem 0;
+}
+.manual-check-list form small {
+  color: var(--muted);
+}
 @media (max-width: 800px) {
   .auth-layout,
   .workspace-layout {
@@ -453,7 +581,9 @@ aside {
   }
   .site-form,
   .inline-form,
-  .site-detail dl {
+  .site-detail dl,
+  .filter-form,
+  .manual-check-list > li {
     grid-template-columns: 1fr;
   }
   .user-menu span {

@@ -91,6 +91,12 @@ The queue is bounded to ten times the page budget, each page exposes at most 100
 
 Issue reconciliation is one lease-owned database transaction. Positive observations create `open`, keep active states, change `fixed` to `regressed`, and leave `ignored` ignored while adding an occurrence. Absence can change `open`/`regressed` to `fixed` only when current and last-seen scans are completed and coverage-complete, scanner/fingerprint/crawl-scope versions match, page/depth budget scope matches, and the issue's exact normalized route completed successfully. Partial, failed, cancelled, budget-exhausted, incompatible, and unvisited-route scans never mark issues fixed.
 
+## Dashboard and manual review (M6)
+
+M6 adds bounded, server-computed aggregate read models at `/v1/dashboard` and `/v1/sites/:siteId/dashboard`; the browser never downloads unbounded tenant records to compute counts. Scan history and issue queries are paginated and strictly filtered/sorted from allowlists. Scan rows persist new/fixed/regressed counters at worker finalization so history remains reproducible rather than inferred later from mutable issue state.
+
+Manual review uses the versioned shared checklist definition. The API lazily and idempotently materializes one row per organization, Site, checklist version, and key. All roles may view and record human review; issue ignore/restore and Site/scan management remain owner/admin actions. Manual results never change automated lifecycle state and are never combined into a compliance score.
+
 ## Deferred decisions
 
 - Exact S3 provider and evidence retention tiers.

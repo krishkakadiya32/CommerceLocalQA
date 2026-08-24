@@ -1,10 +1,12 @@
 import {
   requestScanSchema,
+  scanHistoryQuerySchema,
   scanIdParamsSchema,
   siteIdParamsSchema,
   type RequestScanInput,
+  type ScanHistoryQueryInput,
 } from '@accesspulse/shared';
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 
 import {
   requireAuthContext,
@@ -43,8 +45,9 @@ export class ScansController {
   list(
     @Req() request: AccessPulseRequest,
     @Param(new ZodValidationPipe(siteIdParamsSchema)) params: { siteId: string },
+    @Query(new ZodValidationPipe(scanHistoryQuerySchema)) query: ScanHistoryQueryInput,
   ) {
-    return this.scans.list(requireTenantContext(request), params.siteId);
+    return this.scans.list(requireTenantContext(request), params.siteId, query);
   }
 
   @Get('scans/:scanId')

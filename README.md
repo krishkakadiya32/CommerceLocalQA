@@ -112,6 +112,16 @@ Automated testing detects only a subset of accessibility issues. Human evaluatio
 
 M5 crawls same-origin links with the persisted page/depth/concurrency/runtime budgets. Fragments and known tracking parameters are removed for deduplication; meaningful query parameters remain. Coverage counters identify partial scans. Missing findings become fixed only after a complete, compatible scan successfully revisits the exact route. Partial, incompatible, failed, budget-exhausted, and unvisited-route scans never produce a fixed transition.
 
+## M6 dashboard and manual-review API
+
+- `GET /v1/dashboard` — active-organization aggregate counts and bounded recent scans.
+- `GET /v1/sites/:siteId/dashboard` — Site summary, latest scan, issue states, and manual progress.
+- `GET /v1/sites/:siteId/scans?page=1&limit=20` — paginated history and lifecycle counters.
+- `GET /v1/sites/:siteId/manual-checks` — initializes/returns the versioned human checklist.
+- `PATCH /v1/manual-checks/:manualCheckId` — updates controlled review state and bounded notes.
+
+The M6 UI separates axe-generated automated findings from human checklist results. Ignoring is a workflow state, not a fix. Counts and trends are AccessPulse workflow information—not a legal or standards-compliance score.
+
 ## Database commands
 
 - `pnpm db:generate` — regenerate the Prisma client.

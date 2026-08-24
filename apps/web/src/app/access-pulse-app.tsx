@@ -17,10 +17,12 @@ interface SessionPayload {
 }
 
 interface DashboardPayload {
-  id: string;
-  name: string;
-  slug: string;
-  _count: { memberships: number; sites: number; scans: number };
+  organization: { id: string; name: string; slug: string };
+  sites: { active: number; verified: number; unverified: number };
+  scans: { active: number; recentFailures: number; recentPartial: number };
+  issues: { open: number; regressed: number; fixed: number; ignored: number };
+  sitesWithRegressions: number;
+  recentScans: ScanPayload[];
 }
 
 interface ProblemDetails {
@@ -68,6 +70,9 @@ interface ScanPayload {
   pagesFailed: number;
   budgetExhausted: boolean;
   partialReason: string | null;
+  newIssues: number;
+  fixedIssues: number;
+  regressedIssues: number;
   pages: Array<{
     id: string;
     finalUrl: string;
@@ -95,16 +100,78 @@ interface IssuePayload {
   status: 'open' | 'fixed' | 'regressed' | 'ignored' | 'needs_manual_review';
   firstSeenAt: string;
   lastSeenAt: string;
+  description?: string;
+  helpUrl?: string;
+  axeTags?: string[];
+  fixedAt?: string | null;
+  regressedAt?: string | null;
+  ignoredAt?: string | null;
+  ignoredReason?: string | null;
+  _count?: { occurrences: number };
+  occurrences?: Array<{
+    id: string;
+    scanId: string;
+    impact: string;
+    stableLocator: string;
+    summary: string;
+    htmlSnippet: string;
+    createdAt: string;
+    scannedPage: { finalUrl: string; normalizedRoute: string };
+  }>;
+}
+
+interface ScanListPayload {
+  items: ScanPayload[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+interface SiteDashboardPayload {
+  site: SitePayload;
+  latestScan: ScanPayload | null;
+  issues: { open: number; regressed: number; fixed: number; ignored: number };
+  manualReview: { total: number; reviewed: number; byStatus: Record<string, number> };
+}
+
+interface ManualCheckPayload {
+  id: string;
+  category: string;
+  title: string;
+  guidance: string;
+  status: 'not_started' | 'pass' | 'fail' | 'not_applicable' | 'needs_review';
+  notes: string | null;
+  reviewedAt: string | null;
+  assignee: { id: string; displayName: string | null } | null;
+}
+
+interface ManualCheckListPayload {
+  checklistVersion: number;
+  total: number;
+  reviewed: number;
+  checks: ManualCheckPayload[];
 }
 
 interface IssueListPayload {
   items: IssuePayload[];
   total: number;
+  page: number;
+  limit: number;
 }
 
 function formText(form: FormData, field: string): string {
   const value = form.get(field);
   return typeof value === 'string' ? value : '';
+}
+
+function safeHttpUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -131,13 +198,31 @@ export function AccessPulseApp() {
   const [challenge, setChallenge] = useState<VerificationChallenge | null>(null);
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
   const [scans, setScans] = useState<ScanPayload[]>([]);
+  const [scanTotal, setScanTotal] = useState(0);
+  const [scanPage, setScanPage] = useState(1);
   const [latestScanDetail, setLatestScanDetail] = useState<ScanPayload | null>(null);
   const [issues, setIssues] = useState<IssuePayload[]>([]);
+  const [issueTotal, setIssueTotal] = useState(0);
+  const [issuePage, setIssuePage] = useState(1);
+  const [selectedIssue, setSelectedIssue] = useState<IssuePayload | null>(null);
+  const [siteDashboard, setSiteDashboard] = useState<SiteDashboardPayload | null>(null);
+  const [manualChecks, setManualChecks] = useState<ManualCheckListPayload | null>(null);
+  const [issueStatusFilter, setIssueStatusFilter] = useState('');
+  const [issueImpactFilter, setIssueImpactFilter] = useState('');
+  const [issueRuleFilter, setIssueRuleFilter] = useState('');
+  const [issueRouteFilter, setIssueRouteFilter] = useState('');
+  const [issueSearch, setIssueSearch] = useState('');
+  const [issueSort, setIssueSort] = useState('lastSeen');
+  const [issueDirection, setIssueDirection] = useState('desc');
   const [scanRequesting, setScanRequesting] = useState(false);
   const scanIdempotencyKey = useRef<string | null>(null);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const activeRole = session?.organizations.find(
+    ({ organization }) => organization.id === session.activeOrganizationId,
+  )?.role;
+  const canManageWorkspace = activeRole === 'owner' || activeRole === 'admin';
 
   const loadWorkspace = useCallback(async (payload: SessionPayload) => {
     setSession(payload);
@@ -149,7 +234,7 @@ export function AccessPulseApp() {
       return;
     }
     const [nextDashboard, sites] = await Promise.all([
-      apiRequest<DashboardPayload>(`/v1/organizations/${payload.activeOrganizationId}`),
+      apiRequest<DashboardPayload>('/v1/dashboard'),
       apiRequest<SitePayload[]>('/v1/sites'),
     ]);
     setDashboard(nextDashboard);
@@ -168,10 +253,13 @@ export function AccessPulseApp() {
       .finally(() => setLoading(false));
   }, [refreshSession]);
 
-  const refreshScans = useCallback(async (siteId: string) => {
-    const history = await apiRequest<ScanPayload[]>(`/v1/sites/${siteId}/scans`);
-    setScans(history);
-    const latest = history[0];
+  const refreshScans = useCallback(async (siteId: string, page = 1) => {
+    const history = await apiRequest<ScanListPayload>(
+      `/v1/sites/${siteId}/scans?page=${page}&limit=20`,
+    );
+    setScans(history.items);
+    setScanTotal(history.total);
+    const latest = history.items[0];
     if (
       latest &&
       (latest.status === 'completed' || latest.status === 'partial' || latest.status === 'failed')
@@ -182,9 +270,40 @@ export function AccessPulseApp() {
     }
   }, []);
 
-  const refreshIssues = useCallback(async (siteId: string) => {
-    const payload = await apiRequest<IssueListPayload>(`/v1/sites/${siteId}/issues?limit=100`);
-    setIssues(payload.items);
+  const refreshIssues = useCallback(
+    async (
+      siteId: string,
+      page = 1,
+      status = '',
+      impact = '',
+      rule = '',
+      route = '',
+      search = '',
+      sort = 'lastSeen',
+      direction = 'desc',
+    ) => {
+      const query = new URLSearchParams({ page: String(page), limit: '25', sort, direction });
+      if (status) query.set('status', status);
+      if (impact) query.set('impact', impact);
+      if (rule) query.set('rule', rule);
+      if (route) query.set('route', route);
+      if (search) query.set('search', search);
+      const payload = await apiRequest<IssueListPayload>(
+        `/v1/sites/${siteId}/issues?${query.toString()}`,
+      );
+      setIssues(payload.items);
+      setIssueTotal(payload.total);
+    },
+    [],
+  );
+
+  const refreshSiteDashboard = useCallback(async (siteId: string) => {
+    const [siteSummary, checklist] = await Promise.all([
+      apiRequest<SiteDashboardPayload>(`/v1/sites/${siteId}/dashboard`),
+      apiRequest<ManualCheckListPayload>(`/v1/sites/${siteId}/manual-checks`),
+    ]);
+    setSiteDashboard(siteSummary);
+    setManualChecks(checklist);
   }, []);
 
   useEffect(() => {
@@ -192,15 +311,43 @@ export function AccessPulseApp() {
       setScans([]);
       setLatestScanDetail(null);
       setIssues([]);
+      setSiteDashboard(null);
+      setManualChecks(null);
+      setSelectedIssue(null);
       return;
     }
-    void refreshScans(selectedSite.id).catch(() => setScans([]));
-    void refreshIssues(selectedSite.id).catch(() => setIssues([]));
+    void refreshScans(selectedSite.id, scanPage).catch(() => setScans([]));
+    void refreshIssues(
+      selectedSite.id,
+      issuePage,
+      issueStatusFilter,
+      issueImpactFilter,
+      issueRuleFilter,
+      issueRouteFilter,
+      issueSearch,
+      issueSort,
+      issueDirection,
+    ).catch(() => setIssues([]));
+    void refreshSiteDashboard(selectedSite.id).catch(() => setSiteDashboard(null));
     const interval = window.setInterval(() => {
-      void refreshScans(selectedSite.id).catch(() => undefined);
+      void refreshScans(selectedSite.id, scanPage).catch(() => undefined);
     }, 2_000);
     return () => window.clearInterval(interval);
-  }, [refreshIssues, refreshScans, selectedSite]);
+  }, [
+    issueDirection,
+    issueImpactFilter,
+    issuePage,
+    issueRouteFilter,
+    issueRuleFilter,
+    issueSearch,
+    issueSort,
+    issueStatusFilter,
+    refreshIssues,
+    refreshScans,
+    refreshSiteDashboard,
+    scanPage,
+    selectedSite,
+  ]);
 
   async function submitAuthentication(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -224,15 +371,79 @@ export function AccessPulseApp() {
 
   async function changeIssueStatus(issue: IssuePayload): Promise<void> {
     if (!selectedSite) return;
+    if (
+      issue.status !== 'ignored' &&
+      !window.confirm(
+        'Ignore this automated issue? Ignoring does not fix it or indicate accessibility compliance.',
+      )
+    )
+      return;
     setError(null);
     try {
       await apiRequest(`/v1/issues/${issue.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ action: issue.status === 'ignored' ? 'unignore' : 'ignore' }),
       });
-      await refreshIssues(selectedSite.id);
+      await Promise.all([
+        refreshIssues(
+          selectedSite.id,
+          issuePage,
+          issueStatusFilter,
+          issueImpactFilter,
+          issueRuleFilter,
+          issueRouteFilter,
+          issueSearch,
+          issueSort,
+          issueDirection,
+        ),
+        refreshSiteDashboard(selectedSite.id),
+        refreshSession(),
+      ]);
+      if (selectedIssue?.id === issue.id) {
+        setSelectedIssue(await apiRequest<IssuePayload>(`/v1/issues/${issue.id}`));
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Issue update failed.');
+    }
+  }
+
+  async function viewIssue(issueId: string): Promise<void> {
+    setError(null);
+    try {
+      setSelectedIssue(await apiRequest<IssuePayload>(`/v1/issues/${issueId}`));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Issue detail failed to load.');
+    }
+  }
+
+  async function viewScan(scanId: string): Promise<void> {
+    setError(null);
+    try {
+      setLatestScanDetail(await apiRequest<ScanPayload>(`/v1/scans/${scanId}`));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Scan detail failed to load.');
+    }
+  }
+
+  async function updateManualCheck(
+    event: FormEvent<HTMLFormElement>,
+    manualCheckId: string,
+  ): Promise<void> {
+    event.preventDefault();
+    if (!selectedSite) return;
+    setError(null);
+    const form = new FormData(event.currentTarget);
+    try {
+      await apiRequest(`/v1/manual-checks/${manualCheckId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: formText(form, 'status'),
+          notes: formText(form, 'notes') || null,
+        }),
+      });
+      await refreshSiteDashboard(selectedSite.id);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Manual review update failed.');
     }
   }
 
@@ -349,6 +560,7 @@ export function AccessPulseApp() {
 
   async function archiveSite(): Promise<void> {
     if (!selectedSite) return;
+    if (!window.confirm(`Archive ${selectedSite.name}? Existing results will be retained.`)) return;
     setError(null);
     try {
       await apiRequest(`/v1/sites/${selectedSite.id}`, { method: 'DELETE' });
@@ -373,12 +585,24 @@ export function AccessPulseApp() {
         body: JSON.stringify({}),
       });
       scanIdempotencyKey.current = null;
-      await refreshScans(selectedSite.id);
-      await refreshIssues(selectedSite.id);
+      setScanPage(1);
+      setIssuePage(1);
+      await refreshScans(selectedSite.id, 1);
+      await refreshIssues(
+        selectedSite.id,
+        1,
+        issueStatusFilter,
+        issueImpactFilter,
+        issueRuleFilter,
+        issueRouteFilter,
+        issueSearch,
+        issueSort,
+        issueDirection,
+      );
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Scan request failed.');
-      await refreshScans(selectedSite.id).catch(() => undefined);
+      await refreshScans(selectedSite.id, scanPage).catch(() => undefined);
     } finally {
       setScanRequesting(false);
     }
@@ -457,6 +681,9 @@ export function AccessPulseApp() {
 
   return (
     <main className="app-shell">
+      <a className="skip-link" href="#workspace-content">
+        Skip to dashboard content
+      </a>
       <header className="app-header">
         <a className="brand" href="#workspace">
           <span aria-hidden="true">AP</span> AccessPulse
@@ -470,21 +697,23 @@ export function AccessPulseApp() {
       </header>
       <div className="workspace-layout" id="workspace">
         <aside>
-          <label htmlFor="organization-selector">Organization</label>
-          <select
-            id="organization-selector"
-            value={session.activeOrganizationId ?? ''}
-            onChange={(event) => void switchOrganization(event.target.value)}
-          >
-            <option value="" disabled>
-              Select an organization
-            </option>
-            {session.organizations.map(({ organization, role }) => (
-              <option key={organization.id} value={organization.id}>
-                {organization.name} · {role}
+          <nav aria-label="Workspace selection">
+            <label htmlFor="organization-selector">Organization</label>
+            <select
+              id="organization-selector"
+              value={session.activeOrganizationId ?? ''}
+              onChange={(event) => void switchOrganization(event.target.value)}
+            >
+              <option value="" disabled>
+                Select an organization
               </option>
-            ))}
-          </select>
+              {session.organizations.map(({ organization, role }) => (
+                <option key={organization.id} value={organization.id}>
+                  {organization.name} · {role}
+                </option>
+              ))}
+            </select>
+          </nav>
           <form className="compact-form" onSubmit={(event) => void createOrganization(event)}>
             <label>
               New organization
@@ -503,7 +732,12 @@ export function AccessPulseApp() {
             <p>{PRODUCT_DISCLAIMER}</p>
           </div>
         </aside>
-        <section className="dashboard" aria-labelledby="dashboard-title">
+        <section
+          id="workspace-content"
+          className="dashboard"
+          aria-labelledby="dashboard-title"
+          tabIndex={-1}
+        >
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -512,50 +746,107 @@ export function AccessPulseApp() {
           {dashboard ? (
             <>
               <p className="eyebrow">Organization dashboard</p>
-              <h1 id="dashboard-title">{dashboard.name}</h1>
+              <h1 id="dashboard-title">{dashboard.organization.name}</h1>
               <div className="metric-grid" aria-label="Organization summary">
                 <article>
-                  <strong>{dashboard._count.memberships}</strong>
-                  <span>Members</span>
+                  <strong>{dashboard.sites.active}</strong>
+                  <span>Active Sites</span>
                 </article>
                 <article>
-                  <strong>{dashboard._count.sites}</strong>
-                  <span>Sites</span>
+                  <strong>{dashboard.sites.verified}</strong>
+                  <span>Verified Sites</span>
                 </article>
                 <article>
-                  <strong>{dashboard._count.scans}</strong>
-                  <span>Scans</span>
+                  <strong>{dashboard.sites.unverified}</strong>
+                  <span>Unverified Sites</span>
+                </article>
+                <article>
+                  <strong>{dashboard.scans.active}</strong>
+                  <span>Queued or running scans</span>
+                </article>
+                <article>
+                  <strong>{dashboard.issues.open}</strong>
+                  <span>Open automated issues</span>
+                </article>
+                <article className={dashboard.issues.regressed ? 'metric-warning' : undefined}>
+                  <strong>{dashboard.issues.regressed}</strong>
+                  <span>Regressed issues</span>
+                </article>
+                <article>
+                  <strong>{dashboard.issues.fixed}</strong>
+                  <span>Fixed issues</span>
+                </article>
+                <article>
+                  <strong>{dashboard.issues.ignored}</strong>
+                  <span>Ignored issues</span>
+                </article>
+                <article>
+                  <strong>{dashboard.sitesWithRegressions}</strong>
+                  <span>Sites with regressions</span>
                 </article>
               </div>
+              {dashboard.scans.recentFailures || dashboard.scans.recentPartial ? (
+                <div className="coverage-warning" role="status">
+                  <strong>Recent coverage needs attention</strong>
+                  <span>
+                    {dashboard.scans.recentFailures} failed and {dashboard.scans.recentPartial}{' '}
+                    partial scans in the last 30 days.
+                  </span>
+                </div>
+              ) : null}
+              <section className="sites-panel" aria-labelledby="recent-activity-title">
+                <p className="eyebrow">Activity</p>
+                <h2 id="recent-activity-title">Recent organization scans</h2>
+                {dashboard.recentScans.length ? (
+                  <ul className="scan-history">
+                    {dashboard.recentScans.map((scan) => (
+                      <li key={scan.id}>
+                        <span>
+                          <strong>{scan.status}</strong>
+                          <small>{new Date(scan.createdAt).toLocaleString()}</small>
+                        </span>
+                        <small>
+                          {scan.pagesCompleted}/{scan.pagesDiscovered} pages · {scan.newIssues} new
+                          · {scan.regressedIssues} regressed
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No organization scan activity yet.</p>
+                )}
+              </section>
               <section className="sites-panel" aria-labelledby="sites-title">
                 <div>
                   <p className="eyebrow">Sites</p>
                   <h2 id="sites-title">
                     {sites.length === 0 ? 'Add your first site' : `${sites.length} sites`}
                   </h2>
-                  <form className="site-form" onSubmit={(event) => void createSite(event)}>
-                    <label>
-                      Site name
-                      <input
-                        name="name"
-                        required
-                        minLength={2}
-                        maxLength={100}
-                        placeholder="Storefront"
-                      />
-                    </label>
-                    <label>
-                      Website URL
-                      <input
-                        name="url"
-                        type="url"
-                        required
-                        maxLength={2048}
-                        placeholder="https://example.com"
-                      />
-                    </label>
-                    <button type="submit">Add site</button>
-                  </form>
+                  {canManageWorkspace ? (
+                    <form className="site-form" onSubmit={(event) => void createSite(event)}>
+                      <label>
+                        Site name
+                        <input
+                          name="name"
+                          required
+                          minLength={2}
+                          maxLength={100}
+                          placeholder="Storefront"
+                        />
+                      </label>
+                      <label>
+                        Website URL
+                        <input
+                          name="url"
+                          type="url"
+                          required
+                          maxLength={2048}
+                          placeholder="https://example.com"
+                        />
+                      </label>
+                      <button type="submit">Add site</button>
+                    </form>
+                  ) : null}
                 </div>
                 {sites.length === 0 ? (
                   <div className="empty-state compact-empty">
@@ -576,6 +867,8 @@ export function AccessPulseApp() {
                           type="button"
                           onClick={() => {
                             setSelectedSite(site);
+                            setScanPage(1);
+                            setIssuePage(1);
                             setChallenge(null);
                             setVerificationMessage(null);
                             setScans([]);
@@ -611,6 +904,14 @@ export function AccessPulseApp() {
                       <dd>{selectedSite.status.replace('_', ' ')}</dd>
                     </div>
                     <div>
+                      <dt>Verification expires</dt>
+                      <dd>
+                        {selectedSite.verificationExpiresAt
+                          ? new Date(selectedSite.verificationExpiresAt).toLocaleString()
+                          : 'Not currently verified'}
+                      </dd>
+                    </div>
+                    <div>
                       <dt>Created</dt>
                       <dd>{new Date(selectedSite.createdAt).toLocaleString()}</dd>
                     </div>
@@ -619,61 +920,89 @@ export function AccessPulseApp() {
                       <dd>{new Date(selectedSite.updatedAt).toLocaleString()}</dd>
                     </div>
                   </dl>
-                  <form className="inline-form" onSubmit={(event) => void updateSite(event)}>
-                    <label>
-                      Display name
-                      <input
-                        name="name"
-                        defaultValue={selectedSite.name}
-                        required
-                        minLength={2}
-                        maxLength={100}
-                      />
-                    </label>
-                    <button type="submit" className="secondary-button">
-                      Save name
-                    </button>
-                  </form>
-                  <div className="verification-box">
-                    <h3>HTML meta-tag verification</h3>
-                    <p>
-                      Requesting a new challenge rotates any pending token. The raw token is shown
-                      only once.
-                    </p>
-                    <div className="button-row">
-                      <button type="button" onClick={() => void requestVerification()}>
-                        Request verification
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => void checkVerification()}
+                  {siteDashboard ? (
+                    <div className="metric-grid compact-metrics" aria-label="Site health summary">
+                      <article>
+                        <strong>{siteDashboard.issues.open}</strong>
+                        <span>Open automated issues</span>
+                      </article>
+                      <article
+                        className={siteDashboard.issues.regressed ? 'metric-warning' : undefined}
                       >
-                        Check verification
-                      </button>
+                        <strong>{siteDashboard.issues.regressed}</strong>
+                        <span>Regressions</span>
+                      </article>
+                      <article>
+                        <strong>{siteDashboard.issues.fixed}</strong>
+                        <span>Recently tracked as fixed</span>
+                      </article>
+                      <article>
+                        <strong>
+                          {siteDashboard.manualReview.reviewed}/{siteDashboard.manualReview.total}
+                        </strong>
+                        <span>Manual checks reviewed</span>
+                      </article>
                     </div>
-                    {challenge ? (
-                      <div className="meta-instructions">
-                        <p>
-                          Add this tag inside the public home page’s <code>&lt;head&gt;</code>{' '}
-                          before {new Date(challenge.expiresAt).toLocaleString()}:
-                        </p>
-                        <code>{challenge.metaTag}</code>
+                  ) : null}
+                  {canManageWorkspace ? (
+                    <form className="inline-form" onSubmit={(event) => void updateSite(event)}>
+                      <label>
+                        Display name
+                        <input
+                          name="name"
+                          defaultValue={selectedSite.name}
+                          required
+                          minLength={2}
+                          maxLength={100}
+                        />
+                      </label>
+                      <button type="submit" className="secondary-button">
+                        Save name
+                      </button>
+                    </form>
+                  ) : null}
+                  {canManageWorkspace ? (
+                    <div className="verification-box">
+                      <h3>HTML meta-tag verification</h3>
+                      <p>
+                        Requesting a new challenge rotates any pending token. The raw token is shown
+                        only once.
+                      </p>
+                      <div className="button-row">
+                        <button type="button" onClick={() => void requestVerification()}>
+                          Request verification
+                        </button>
                         <button
                           type="button"
                           className="secondary-button"
-                          onClick={() => void navigator.clipboard.writeText(challenge.metaTag)}
+                          onClick={() => void checkVerification()}
                         >
-                          Copy meta tag
+                          Check verification
                         </button>
                       </div>
-                    ) : null}
-                    {verificationMessage ? (
-                      <p className="success-message" role="status">
-                        {verificationMessage}
-                      </p>
-                    ) : null}
-                  </div>
+                      {challenge ? (
+                        <div className="meta-instructions">
+                          <p>
+                            Add this tag inside the public home page’s <code>&lt;head&gt;</code>{' '}
+                            before {new Date(challenge.expiresAt).toLocaleString()}:
+                          </p>
+                          <code>{challenge.metaTag}</code>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => void navigator.clipboard.writeText(challenge.metaTag)}
+                          >
+                            Copy meta tag
+                          </button>
+                        </div>
+                      ) : null}
+                      {verificationMessage ? (
+                        <p className="success-message" role="status">
+                          {verificationMessage}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <div className="scan-box" aria-labelledby="scan-history-title">
                     <div>
                       <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
@@ -685,7 +1014,9 @@ export function AccessPulseApp() {
                     </div>
                     <button
                       type="button"
-                      disabled={selectedSite.status !== 'active' || scanRequesting}
+                      disabled={
+                        !canManageWorkspace || selectedSite.status !== 'active' || scanRequesting
+                      }
                       onClick={() => void runScan()}
                     >
                       {scanRequesting ? 'Requesting…' : 'Run scan'}
@@ -714,11 +1045,45 @@ export function AccessPulseApp() {
                               {scan._count.occurrences === 1 ? '' : 's'} · coverage{' '}
                               {scan.coverageComplete ? 'complete' : 'partial'}
                             </small>
+                            <small>
+                              {scan.newIssues} new · {scan.fixedIssues} fixed ·{' '}
+                              {scan.regressedIssues} regressed
+                            </small>
                             {scan.partialReason ? <code>{scan.partialReason}</code> : null}
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => void viewScan(scan.id)}
+                            >
+                              View scan details
+                            </button>
                           </li>
                         ))}
                       </ul>
                     )}
+                    {scanTotal > 20 ? (
+                      <div className="pagination" aria-label="Scan history pagination">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={scanPage === 1}
+                          onClick={() => setScanPage((page) => Math.max(1, page - 1))}
+                        >
+                          Previous scans
+                        </button>
+                        <span>
+                          Page {scanPage} of {Math.ceil(scanTotal / 20)}
+                        </span>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={scanPage >= Math.ceil(scanTotal / 20)}
+                          onClick={() => setScanPage((page) => page + 1)}
+                        >
+                          Next scans
+                        </button>
+                      </div>
+                    ) : null}
                     {latestScanDetail?.pages.some((page) => page.occurrences?.length) ? (
                       <div className="issue-summary">
                         <h4>Latest automated findings</h4>
@@ -739,16 +1104,163 @@ export function AccessPulseApp() {
                     ) : latestScanDetail?.status === 'completed' ? (
                       <p>No axe-core violations were detected on the completed crawl pages.</p>
                     ) : null}
+                    {latestScanDetail ? (
+                      <section className="detail-panel" aria-labelledby="scan-detail-title">
+                        <h4 id="scan-detail-title">Selected scan detail</h4>
+                        <p>
+                          <span className={`status status-${latestScanDetail.status}`}>
+                            {latestScanDetail.status}
+                          </span>{' '}
+                          {latestScanDetail.pagesCompleted}/{latestScanDetail.pagesDiscovered} pages
+                          completed; {latestScanDetail.pagesFailed} failed. Coverage is{' '}
+                          {latestScanDetail.coverageComplete ? 'complete' : 'partial'}.
+                        </p>
+                        {latestScanDetail.partialReason || latestScanDetail.errorCode ? (
+                          <p className="coverage-warning">
+                            {latestScanDetail.partialReason ?? latestScanDetail.errorCode}
+                          </p>
+                        ) : null}
+                        <ul className="page-list">
+                          {latestScanDetail.pages.map((page) => (
+                            <li key={page.id}>
+                              <code>{page.finalUrl}</code>
+                              <span>
+                                {page.outcome}; {page.issueCount} automated findings
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        {latestScanDetail._count.occurrences === 0 ? (
+                          <p>
+                            0 automated issues were found in this scan. This does not mean the Site
+                            has no accessibility issues; human evaluation remains required.
+                          </p>
+                        ) : null}
+                      </section>
+                    ) : null}
                   </div>
                   <div className="scan-box" aria-labelledby="issues-title">
                     <div>
-                      <h3 id="issues-title">Automated issue lifecycle</h3>
+                      <h3 id="issues-title">Automated findings</h3>
                       <p>
-                        Issue status describes automated observations, not accessibility compliance.
+                        Generated by axe-core and bounded automated scanning. Status describes the
+                        AccessPulse workflow, not accessibility compliance.
                       </p>
                     </div>
+                    <form
+                      className="filter-form"
+                      role="search"
+                      onSubmit={(event) => event.preventDefault()}
+                    >
+                      <label>
+                        Search issues
+                        <input
+                          type="search"
+                          value={issueSearch}
+                          onChange={(event) => {
+                            setIssuePage(1);
+                            setIssueSearch(event.target.value);
+                          }}
+                          placeholder="Rule, title, or route"
+                        />
+                      </label>
+                      <label>
+                        Status
+                        <select
+                          value={issueStatusFilter}
+                          onChange={(event) => {
+                            setIssuePage(1);
+                            setIssueStatusFilter(event.target.value);
+                          }}
+                        >
+                          <option value="">All statuses</option>
+                          <option value="open">Open</option>
+                          <option value="regressed">Regressed</option>
+                          <option value="fixed">Fixed</option>
+                          <option value="ignored">Ignored</option>
+                          <option value="needs_manual_review">Needs manual review</option>
+                        </select>
+                      </label>
+                      <label>
+                        Impact
+                        <select
+                          value={issueImpactFilter}
+                          onChange={(event) => {
+                            setIssuePage(1);
+                            setIssueImpactFilter(event.target.value);
+                          }}
+                        >
+                          <option value="">All impacts</option>
+                          <option value="critical">Critical</option>
+                          <option value="serious">Serious</option>
+                          <option value="moderate">Moderate</option>
+                          <option value="minor">Minor</option>
+                          <option value="needs_review">Needs review</option>
+                        </select>
+                      </label>
+                      <label>
+                        Axe rule
+                        <input
+                          value={issueRuleFilter}
+                          maxLength={100}
+                          onChange={(event) => {
+                            setIssuePage(1);
+                            setIssueRuleFilter(event.target.value);
+                          }}
+                          placeholder="image-alt"
+                        />
+                      </label>
+                      <label>
+                        Route
+                        <input
+                          value={issueRouteFilter}
+                          maxLength={2048}
+                          onChange={(event) => {
+                            setIssuePage(1);
+                            setIssueRouteFilter(event.target.value);
+                          }}
+                          placeholder="/pricing"
+                        />
+                      </label>
+                      <label>
+                        Sort by
+                        <select
+                          value={issueSort}
+                          onChange={(event) => {
+                            setIssuePage(1);
+                            setIssueSort(event.target.value);
+                          }}
+                        >
+                          <option value="lastSeen">Last seen</option>
+                          <option value="firstSeen">First seen</option>
+                          <option value="impact">Impact</option>
+                          <option value="status">Status</option>
+                          <option value="route">Route</option>
+                          <option value="rule">Rule</option>
+                        </select>
+                      </label>
+                      <label>
+                        Direction
+                        <select
+                          value={issueDirection}
+                          onChange={(event) => {
+                            setIssuePage(1);
+                            setIssueDirection(event.target.value);
+                          }}
+                        >
+                          <option value="desc">Descending</option>
+                          <option value="asc">Ascending</option>
+                        </select>
+                      </label>
+                    </form>
+                    <p aria-live="polite">
+                      Showing {issues.length} of {issueTotal} automated issues on page {issuePage}.
+                    </p>
                     {issues.length === 0 ? (
-                      <p>No tracked automated issues yet.</p>
+                      <p>
+                        No automated issues match these filters. Automated testing covers only a
+                        subset of accessibility barriers.
+                      </p>
                     ) : (
                       <ul className="scan-history">
                         {issues.map((issue) => (
@@ -756,7 +1268,10 @@ export function AccessPulseApp() {
                             <span>
                               <strong>{issue.axeRuleId}</strong>
                               <small>
-                                {issue.normalizedRoute} · {issue.impact} · {issue.status}
+                                {issue.normalizedRoute} · {issue.impact} ·{' '}
+                                <span className={`status status-${issue.status}`}>
+                                  {issue.status.replaceAll('_', ' ')}
+                                </span>
                               </small>
                               <small>
                                 First {new Date(issue.firstSeenAt).toLocaleString()} · last{' '}
@@ -766,22 +1281,198 @@ export function AccessPulseApp() {
                             <button
                               type="button"
                               className="secondary-button"
-                              onClick={() => void changeIssueStatus(issue)}
+                              onClick={() => void viewIssue(issue.id)}
                             >
-                              {issue.status === 'ignored' ? 'Unignore' : 'Ignore'}
+                              View {issue.axeRuleId} evidence
                             </button>
+                            {canManageWorkspace ? (
+                              <button
+                                type="button"
+                                className="secondary-button"
+                                onClick={() => void changeIssueStatus(issue)}
+                              >
+                                {issue.status === 'ignored' ? 'Unignore' : 'Ignore'}
+                              </button>
+                            ) : null}
                           </li>
                         ))}
                       </ul>
                     )}
+                    {issueTotal > 25 ? (
+                      <div className="pagination" aria-label="Issue pagination">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={issuePage === 1}
+                          onClick={() => setIssuePage((page) => Math.max(1, page - 1))}
+                        >
+                          Previous issues
+                        </button>
+                        <span>
+                          Page {issuePage} of {Math.ceil(issueTotal / 25)}
+                        </span>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={issuePage >= Math.ceil(issueTotal / 25)}
+                          onClick={() => setIssuePage((page) => page + 1)}
+                        >
+                          Next issues
+                        </button>
+                      </div>
+                    ) : null}
+                    {selectedIssue ? (
+                      <section className="detail-panel" aria-labelledby="issue-detail-title">
+                        <div className="detail-heading">
+                          <div>
+                            <p className="eyebrow">Automated issue detail</p>
+                            <h4 id="issue-detail-title">{selectedIssue.title}</h4>
+                          </div>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => setSelectedIssue(null)}
+                          >
+                            Close issue detail
+                          </button>
+                        </div>
+                        <dl>
+                          <div>
+                            <dt>Rule</dt>
+                            <dd>{selectedIssue.axeRuleId}</dd>
+                          </div>
+                          <div>
+                            <dt>Status</dt>
+                            <dd>{selectedIssue.status.replaceAll('_', ' ')}</dd>
+                          </div>
+                          <div>
+                            <dt>Impact</dt>
+                            <dd>{selectedIssue.impact}</dd>
+                          </div>
+                          <div>
+                            <dt>Route</dt>
+                            <dd>
+                              <code>{selectedIssue.normalizedRoute}</code>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>First seen</dt>
+                            <dd>{new Date(selectedIssue.firstSeenAt).toLocaleString()}</dd>
+                          </div>
+                          <div>
+                            <dt>Last seen</dt>
+                            <dd>{new Date(selectedIssue.lastSeenAt).toLocaleString()}</dd>
+                          </div>
+                        </dl>
+                        <p>{selectedIssue.description}</p>
+                        {safeHttpUrl(selectedIssue.helpUrl) ? (
+                          <p>
+                            <a
+                              href={safeHttpUrl(selectedIssue.helpUrl)!}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Read axe rule guidance
+                            </a>
+                          </p>
+                        ) : null}
+                        <p>
+                          <strong>Axe tags:</strong>{' '}
+                          {(selectedIssue.axeTags ?? []).join(', ') || 'None recorded'}
+                        </p>
+                        <h5>Occurrence history</h5>
+                        <ul className="evidence-list">
+                          {(selectedIssue.occurrences ?? []).map((occurrence) => (
+                            <li key={occurrence.id}>
+                              <strong>{occurrence.scannedPage.normalizedRoute}</strong>
+                              <span>{new Date(occurrence.createdAt).toLocaleString()}</span>
+                              <p>{occurrence.summary}</p>
+                              <code>{occurrence.htmlSnippet}</code>
+                              <small>
+                                Stable locator: <code>{occurrence.stableLocator}</code>
+                              </small>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className="danger-button"
-                    onClick={() => void archiveSite()}
-                  >
-                    Archive site
-                  </button>
+                  <div className="scan-box" aria-labelledby="manual-review-title">
+                    <div>
+                      <p className="eyebrow">Human workflow</p>
+                      <h3 id="manual-review-title">Manual review checklist</h3>
+                      <p>
+                        These checks require knowledgeable human evaluation and are never marked
+                        pass or fail by axe-core. Completing them does not create a compliance
+                        certificate.
+                      </p>
+                    </div>
+                    {manualChecks ? (
+                      <>
+                        <p aria-live="polite">
+                          {manualChecks.reviewed} of {manualChecks.total} checks reviewed ·
+                          checklist version {manualChecks.checklistVersion}
+                        </p>
+                        <div className="progress-track" aria-hidden="true">
+                          <span
+                            style={{
+                              width: `${manualChecks.total ? (manualChecks.reviewed / manualChecks.total) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                        <ul className="manual-check-list">
+                          {manualChecks.checks.map((check) => (
+                            <li key={check.id}>
+                              <div>
+                                <span className="status">{check.category}</span>
+                                <h4>{check.title}</h4>
+                                <p>{check.guidance}</p>
+                              </div>
+                              <form onSubmit={(event) => void updateManualCheck(event, check.id)}>
+                                <label>
+                                  Review state
+                                  <select name="status" defaultValue={check.status}>
+                                    <option value="not_started">Not reviewed</option>
+                                    <option value="pass">Pass</option>
+                                    <option value="fail">Needs attention</option>
+                                    <option value="needs_review">Further review needed</option>
+                                    <option value="not_applicable">Not applicable</option>
+                                  </select>
+                                </label>
+                                <label>
+                                  Reviewer notes (optional)
+                                  <textarea
+                                    name="notes"
+                                    maxLength={2000}
+                                    rows={3}
+                                    defaultValue={check.notes ?? ''}
+                                  />
+                                </label>
+                                <button type="submit">Save manual review</button>
+                                {check.reviewedAt ? (
+                                  <small>
+                                    Reviewed {new Date(check.reviewedAt).toLocaleString()} by{' '}
+                                    {check.assignee?.displayName ?? 'a team member'}
+                                  </small>
+                                ) : null}
+                              </form>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <p>No manual review has been loaded yet.</p>
+                    )}
+                  </div>
+                  {canManageWorkspace ? (
+                    <button
+                      type="button"
+                      className="danger-button"
+                      onClick={() => void archiveSite()}
+                    >
+                      Archive site
+                    </button>
+                  ) : null}
                 </section>
               ) : null}
             </>

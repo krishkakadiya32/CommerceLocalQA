@@ -428,8 +428,8 @@ describe('M3 scan API orchestration and tenant isolation', () => {
     });
     const history = await userA.get(`/v1/sites/${verifiedSiteAId}/scans`);
     expect(history.status).toBe(200);
-    expect(history.body).toHaveLength(1);
-    expect(history.body[0].id).toBe(scanAId);
+    expect(history.body.items).toHaveLength(1);
+    expect(history.body.items[0].id).toBe(scanAId);
     const detail = await userA.get(`/v1/scans/${scanAId}`);
     expect(detail.status).toBe(200);
     expect(detail.body.pages[0].occurrences[0]).toMatchObject({

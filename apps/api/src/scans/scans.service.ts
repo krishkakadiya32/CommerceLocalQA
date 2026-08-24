@@ -5,6 +5,7 @@ import {
   SCAN_CONTRACT_VERSION,
   idempotencyKeySchema,
   scanJobSchema,
+  type ScanHistoryQueryInput,
   type RequestScanInput,
 } from '@accesspulse/shared';
 import { FINGERPRINT_VERSION } from '@accesspulse/shared/scanner-evidence';
@@ -44,6 +45,9 @@ const scanSelection = {
   pagesFailed: true,
   budgetExhausted: true,
   partialReason: true,
+  newIssues: true,
+  fixedIssues: true,
+  regressedIssues: true,
   pages: {
     orderBy: { createdAt: 'asc' as const },
     take: 25,
@@ -69,6 +73,7 @@ const scanSelection = {
 
 const scanDetailSelection = {
   ...scanSelection,
+  site: { select: { id: true, name: true, origin: true } },
   pages: {
     orderBy: { createdAt: 'asc' as const },
     take: 25,
@@ -257,18 +262,28 @@ export class ScansService {
     return this.get(tenant, scan.id);
   }
 
-  async list(tenant: TenantContext, siteId: string) {
+  async list(tenant: TenantContext, siteId: string, query: ScanHistoryQueryInput) {
     const site = await this.database.client.site.findFirst({
       where: { id: siteId, organizationId: tenant.organizationId, archivedAt: null },
       select: { id: true },
     });
     if (!site) throw this.sites.notFound();
-    return this.database.client.scan.findMany({
-      where: { organizationId: tenant.organizationId, siteId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      select: scanSelection,
-    });
+    const where = {
+      organizationId: tenant.organizationId,
+      siteId,
+      ...(query.status ? { status: query.status } : {}),
+    };
+    const [items, total] = await this.database.client.$transaction([
+      this.database.client.scan.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+        select: scanSelection,
+      }),
+      this.database.client.scan.count({ where }),
+    ]);
+    return { items, total, page: query.page, limit: query.limit };
   }
 
   async get(tenant: TenantContext, scanId: string) {

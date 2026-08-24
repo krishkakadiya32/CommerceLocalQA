@@ -110,6 +110,12 @@ M5 does not click discovered links. It reads bounded `a[href]` values and separa
 
 Coverage is security-relevant lifecycle evidence. Only a completed, fully drained, version-compatible crawl can use absence, and only for a route that completed successfully. This policy is centralized in the lifecycle helper and worker transaction. Ignore/unignore is the only client-controlled lifecycle mutation; fixed and regressed remain scanner-controlled. Production workers still require independent egress denial for internal, private, and metadata networks because application controls are defense in depth.
 
+### M6 dashboard, evidence, and manual-review safety
+
+Dashboard aggregates, scan history, issues, occurrences, and manual checks always derive organization scope from the authenticated active membership. Foreign child identifiers are concealed as 404; missing sessions are 401. Aggregate queries run server-side, scan/issue datasets are paginated and capped, and sort/filter fields are schema allowlists.
+
+Scanner evidence, Site names, URLs, axe text, routes, and reviewer notes remain untrusted strings. The web UI renders evidence and notes only through React text nodes/code blocks and never `dangerouslySetInnerHTML`; external help links are limited to HTTP(S). Manual updates accept only controlled states and at most 2,000 plain-text characters. Clients cannot assign tenant, Site, reviewer, timestamps, or automated lifecycle states.
+
 ## Supply chain and operations
 
 Pin lockfile dependencies, run lint/typecheck/tests in CI, scan dependencies and container images, use non-root minimal runtime images, and patch Chromium promptly. Back up PostgreSQL and test restoration. Monitor SSRF denials, authorization failures, queue age, worker crashes, scan budgets, and unusual artifact volume.

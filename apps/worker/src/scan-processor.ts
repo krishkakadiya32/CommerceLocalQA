@@ -237,6 +237,9 @@ export class ScanProcessor {
       const completedAt = new Date();
       const successfullyScannedRoutes = new Set<string>();
       let issueCount = 0;
+      let newIssues = 0;
+      let fixedIssues = 0;
+      let regressedIssues = 0;
       for (const crawledPage of result.pages) {
         if (crawledPage.outcome === 'failed') {
           await transaction.scannedPage.create({
@@ -296,6 +299,8 @@ export class ScanProcessor {
           const transition = existing
             ? lifecycleWhenSeen(existing.status, existing.ignoredPreviousStatus)
             : null;
+          if (!existing) newIssues += 1;
+          if (transition?.regressed) regressedIssues += 1;
           const issue = existing
             ? await transaction.accessibilityIssue.update({
                 where: { id: existing.id },
@@ -383,6 +388,7 @@ export class ScanProcessor {
             where: { id: issue.id },
             data: { status: 'fixed', fixedAt: completedAt },
           });
+          fixedIssues += 1;
         }
       }
       const terminalStatus = result.coverageComplete ? 'completed' : 'partial';
@@ -404,6 +410,9 @@ export class ScanProcessor {
           requestsMade: result.requestsMade,
           budgetExhausted: result.budgetExhausted,
           partialReason: result.partialReason,
+          newIssues,
+          fixedIssues,
+          regressedIssues,
           leaseToken: null,
           leaseExpiresAt: null,
         },

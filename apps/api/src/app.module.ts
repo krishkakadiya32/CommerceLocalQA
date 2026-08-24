@@ -11,11 +11,15 @@ import { SessionService } from './auth/session.service.js';
 import { ProblemDetailsFilter } from './common/problem-details.filter.js';
 import { APP_ENVIRONMENT, appEnvironmentSchema } from './config.js';
 import { DatabaseService } from './database/database.service.js';
+import { DashboardsController } from './dashboards/dashboards.controller.js';
+import { DashboardsService } from './dashboards/dashboards.service.js';
 import { HealthController } from './health.controller.js';
 import { IssuesController } from './issues/issues.controller.js';
 import { IssuesService } from './issues/issues.service.js';
 import { AuthorizationService } from './organizations/authorization.service.js';
 import { MembershipsController } from './organizations/memberships.controller.js';
+import { ManualChecksController } from './manual-checks/manual-checks.controller.js';
+import { ManualChecksService } from './manual-checks/manual-checks.service.js';
 import { MembershipsService } from './organizations/memberships.service.js';
 import { OrganizationsController } from './organizations/organizations.controller.js';
 import { OrganizationsService } from './organizations/organizations.service.js';
@@ -45,6 +49,8 @@ import { SafePublicHttpClient } from '@accesspulse/shared/network-security';
     VerificationController,
     ScansController,
     IssuesController,
+    DashboardsController,
+    ManualChecksController,
   ],
   providers: [
     {
@@ -66,6 +72,8 @@ import { SafePublicHttpClient } from '@accesspulse/shared/network-security';
     ScanQueueService,
     ScansService,
     IssuesService,
+    DashboardsService,
+    ManualChecksService,
     { provide: SAFE_PUBLIC_HTTP_CLIENT, useFactory: () => new SafePublicHttpClient() },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
