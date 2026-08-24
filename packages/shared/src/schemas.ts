@@ -1,0 +1,152 @@
+import { z } from 'zod';
+
+export const structuredErrorSchema = z.object({
+  code: z.string().min(1),
+  message: z.string().min(1),
+  correlationId: z.string().min(1),
+  details: z.record(z.string(), z.unknown()).optional(),
+});
+
+const emailSchema = z
+  .string()
+  .trim()
+  .email()
+  .max(254)
+  .transform((value) => value.toLowerCase());
+const passwordSchema = z.string().min(12).max(128);
+const organizationNameSchema = z.string().trim().min(2).max(100);
+const identifierSchema = z.string().min(1).max(64);
+
+export const signUpSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    displayName: z.string().trim().min(1).max(80).optional(),
+  })
+  .strict();
+
+export const signInSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+  })
+  .strict();
+
+export const createOrganizationSchema = z
+  .object({
+    name: organizationNameSchema,
+    slug: z
+      .string()
+      .trim()
+      .min(2)
+      .max(63)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .optional(),
+  })
+  .strict();
+
+export const updateOrganizationSchema = z
+  .object({
+    name: organizationNameSchema,
+  })
+  .strict();
+
+export const switchOrganizationSchema = z.object({ organizationId: identifierSchema }).strict();
+
+export const membershipRoleSchema = z.enum(['owner', 'admin', 'member']);
+
+export const addMembershipSchema = z
+  .object({
+    email: emailSchema,
+    role: z.enum(['admin', 'member']),
+  })
+  .strict();
+
+export const updateMembershipSchema = z
+  .object({
+    role: membershipRoleSchema,
+  })
+  .strict();
+
+export const organizationParamsSchema = z.object({ organizationId: identifierSchema }).strict();
+
+export const membershipParamsSchema = z
+  .object({ organizationId: identifierSchema, membershipId: identifierSchema })
+  .strict();
+
+export const siteParamsSchema = z
+  .object({ organizationId: identifierSchema, siteId: identifierSchema })
+  .strict();
+
+export const siteIdParamsSchema = z.object({ siteId: identifierSchema }).strict();
+
+export const createSiteSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100),
+    url: z.string().trim().min(1).max(2_048),
+  })
+  .strict();
+
+export const updateSiteSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100),
+  })
+  .strict();
+
+export const scanBudgetSchema = z
+  .object({
+    version: z.literal(1),
+    maximumPages: z.number().int().min(1).max(25),
+    maximumCrawlDepth: z.number().int().min(0).max(2),
+    maximumRedirects: z.number().int().min(0).max(3),
+    maximumTotalRuntimeMs: z.number().int().min(1).max(120_000),
+    perPageTimeoutMs: z.number().int().min(1).max(15_000),
+    maximumResponseBytes: z
+      .number()
+      .int()
+      .min(1)
+      .max(2 * 1_024 * 1_024),
+    maximumRequestsPerPage: z.number().int().min(1).max(50),
+    crawlerConcurrency: z.number().int().min(1).max(2),
+  })
+  .strict();
+
+export const requestScanSchema = z
+  .object({
+    maximumPages: z.number().int().min(1).optional(),
+    maximumCrawlDepth: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+export const scanJobSchema = z
+  .object({
+    schemaVersion: z.literal(2),
+    organizationId: identifierSchema,
+    siteId: identifierSchema,
+    scanId: identifierSchema,
+    budget: scanBudgetSchema,
+  })
+  .strict();
+
+export const scanIdParamsSchema = z.object({ scanId: identifierSchema }).strict();
+
+export const idempotencyKeySchema = z
+  .string()
+  .trim()
+  .min(8)
+  .max(128)
+  .regex(/^[A-Za-z0-9._-]+$/);
+
+export type StructuredError = z.infer<typeof structuredErrorSchema>;
+export type ScanJob = z.infer<typeof scanJobSchema>;
+export type ScanBudget = z.infer<typeof scanBudgetSchema>;
+export type RequestScanInput = z.infer<typeof requestScanSchema>;
+export type SignUpInput = z.infer<typeof signUpSchema>;
+export type SignInInput = z.infer<typeof signInSchema>;
+export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
+export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
+export type SwitchOrganizationInput = z.infer<typeof switchOrganizationSchema>;
+export type AddMembershipInput = z.infer<typeof addMembershipSchema>;
+export type UpdateMembershipInput = z.infer<typeof updateMembershipSchema>;
+export type CreateSiteInput = z.infer<typeof createSiteSchema>;
+export type UpdateSiteInput = z.infer<typeof updateSiteSchema>;

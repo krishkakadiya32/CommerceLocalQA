@@ -1,0 +1,7 @@
+{
+  "extends": "./packages/config/typescript/node.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["vitest.config.mts"]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@accesspulse/shared",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./network-security": {
+      "types": "./dist/network-security.d.ts",
+      "default": "./dist/network-security.js"
+    },
+    "./scanner-evidence": {
+      "types": "./dist/scanner-evidence.d.ts",
+      "default": "./dist/scanner-evidence.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "ipaddr.js": "2.5.0",
+    "zod": "4.4.2"
+  }
+}

@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+packages/db/generated/
+playwright-report/
+test-results/
+.vitest-dump/
+*.log
+.DS_Store
+Thumbs.db

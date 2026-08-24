@@ -1,0 +1,7 @@
+node_modules
+.next
+dist
+coverage
+packages/db/generated
+pnpm-lock.yaml
+apps/web/next-env.d.ts

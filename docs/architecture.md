@@ -1,0 +1,92 @@
+# AccessPulse architecture
+
+## Product boundary
+
+AccessPulse is a multi-tenant accessibility monitoring service for customer-owned public websites. Automated testing finds only a subset of accessibility problems. Results are evidence for remediation, not proof or certification of ADA, EAA, or WCAG compliance; a complete assessment requires knowledgeable human evaluation.
+
+## System shape
+
+AccessPulse is an end-to-end TypeScript pnpm monorepo with three deployable applications and three shared packages:
+
+- `apps/web`: Next.js user interface and browser-facing server code.
+- `apps/api`: NestJS HTTP API, authorization boundary, and scan orchestration.
+- `apps/worker`: Node.js BullMQ consumer. A later milestone adds Playwright Chromium and axe-core scanning.
+- `packages/db`: Prisma schema and PostgreSQL client.
+- `packages/shared`: dependency-light constants, schemas, types, and structured error contracts.
+- `packages/config`: shared TypeScript and ESLint configuration.
+
+PostgreSQL is the source of truth. Redis backs BullMQ. S3-compatible storage will hold bounded evidence artifacts. Stripe is the external subscription system. These integrations remain in the monorepo; no additional microservices are planned.
+
+## Trust boundaries
+
+1. Browser to web/API: all input is untrusted; authenticate, validate, authorize, and rate-limit.
+2. API to database: every organization resource query must include tenant scope, directly or through a scoped parent.
+3. API to queue: queue messages use identifiers, limits, and schema versions rather than secrets or arbitrary executable input.
+4. Worker to public internet: URLs are hostile input and pass the SSRF controls in `security.md` before navigation and after every redirect/request destination change.
+5. Worker to object storage: evidence is size/type bounded and addressed by opaque keys.
+6. Stripe/webhooks: verify signatures before state changes and make event processing idempotent.
+
+## Request and scan flow
+
+The web app calls the API. The API validates input, determines the authenticated organization membership, performs an explicitly tenant-scoped query, and creates a queued `Scan`. A worker leases the job and, in a later milestone, crawls same-origin public pages within stored limits. It persists pages, issue fingerprints, occurrences, and bounded evidence. The API serves organization-scoped history and lifecycle views.
+
+## Operational conventions
+
+- UTC is used internally; timestamps are displayed in a user's locale only at the UI edge.
+- External failures use stable structured error codes and safe messages.
+- Logs are structured and redact credentials, cookies, authorization headers, URLs containing user info, and signed query values.
+- Queue jobs are idempotent and retryable; database uniqueness constraints prevent duplicate occurrences.
+- Health endpoints distinguish liveness from dependency readiness.
+- Configuration is environment-driven and validated at process startup.
+
+## Deployment and scaling
+
+Web, API, and worker are independently deployable containers. API instances remain stateless. Workers scale horizontally under global and per-organization concurrency controls. PostgreSQL migrations run as a release step, never implicitly from every application instance.
+
+## Authentication and active tenant (M1)
+
+AccessPulse uses first-party email/password authentication. Passwords are hashed with versioned scrypt parameters and a unique random salt; plaintext passwords are never retained. Successful authentication creates an opaque 256-bit random session token. Only its SHA-256 digest is stored in PostgreSQL. The raw token exists only in an HTTP-only, SameSite cookie and can be revoked independently on logout.
+
+The database session may reference an active organization for workspace switching, but every request revalidates current membership. Active organization state is a convenience, never authorization evidence. Unsafe cookie-authenticated requests must carry an allowlisted browser `Origin`.
+
+The API uses global authentication and tenant-authorization guards. Public routes are explicitly annotated. Tenant routes declare required roles as metadata and resolve membership before controller code runs. Services still perform tenant-scoped database mutations so guards are not the sole isolation layer.
+
+## Sites and ownership verification (M2)
+
+The `/v1/sites` API derives organization scope only from the authenticated session's active organization. The global tenant guard revalidates membership and declared roles before controllers run, and every Site/verification query also includes `organizationId`. Site IDs never select a row outside that scope.
+
+Site inputs are reduced to a canonical origin: HTTP/HTTPS scheme is preserved, hostnames are normalized by the platform URL parser, default ports disappear, and paths, queries, and fragments are discarded. Credentials, local hostnames, and non-public literal addresses are rejected. A Site origin is immutable in M2; changing ownership scope requires archiving it and creating another Site.
+
+Ownership uses one HTML meta-tag method. A new request rotates pending challenges and returns a 256-bit random token once. PostgreSQL retains only its SHA-256 digest. Pending challenges expire after 24 hours; successful proof is trusted for 180 days and then lazily transitions to expired on Site access. Verification reads only the bounded public home-page HTML and never crawls, submits forms, or stores the document.
+
+The reusable shared network module resolves every destination, rejects the complete non-public address set, denies a hostname if any answer is unsafe, and pins the connection to a checked answer while preserving the original TLS/Host name. Redirects are manual, capped, and fully revalidated. Ownership redirects additionally require the same hostname and forbid HTTPS downgrade. M3 extends this foundation with browser subrequest interception and deployment egress enforcement.
+
+## Scan orchestration (M3)
+
+`POST /v1/sites/:siteId/scans` derives its organization from the authenticated active workspace, requires owner/admin role, rechecks current Site verification, validates the destination, derives an entitlement-backed budget, and creates a queued Scan. Clients must supply an opaque `Idempotency-Key`; `(organizationId, siteId, idempotencyKey)` is unique. PostgreSQL advisory locks serialize active-limit checks per organization and Site. Client inputs may reduce page/depth limits but cannot increase server ceilings.
+
+After commit, the API publishes a versioned identifier-and-budget job to `accessibility-scans`. The deterministic BullMQ ID `scan-<scanId>` deduplicates producer retry. Jobs contain organization, Site, Scan, schema version, and the exact persisted budget—never authentication or verification material. Queue publication has three bounded attempts with exponential backoff and finite result retention. A request whose publish fails remains queued with `enqueuedAt = null`; retrying the same idempotency key republishes the same Scan. A durable transactional outbox remains a production-hardening opportunity.
+
+The worker loads Scan and Site by the full `(scanId, siteId, organizationId)` relationship, compares the payload budget with the persisted snapshot, and atomically claims only `queued` or expired-lease `running` rows. A random lease token prevents an old worker from completing after another worker recovers the lease. Terminal rows are never restarted. M3 resolves and validates the origin, then completes orchestration without fetching pages, launching a browser, or running axe-core.
+
+State transitions are controlled: `queued -> running -> completed|failed`. `cancelled` and `partial` remain modeled for later controlled workflows but have no client mutation endpoint in M3. `createdAt`, queue/publication/start/finish/complete/failure timestamps, attempt count, lease, and allowlisted `errorCode` provide reproducible state. Worker audit records have no acting user; request/queue records retain the authenticated actor.
+
+### Trusted MVP scan budget
+
+The M3 entitlement abstraction supplies at most 25 pages, depth 2, three redirects, 120 seconds total runtime, 15 seconds per page, 2 MiB per response, 50 requests per page, crawler concurrency 2, one active Scan per Site, and five per organization. The complete snapshot is persisted and carried to M4. Stripe is not consulted until M8, when the entitlement provider can change without rewriting orchestration.
+
+## Bounded single-page scanning (M4)
+
+The M3 worker claim now runs one `PlaywrightSinglePageScanner` against the verified Site origin. Each job launches a fresh headless Chromium process, creates an isolated context with no persisted cookies or credentials, installs request-stage Chrome DevTools Protocol interception, loads only the starting document, injects axe-core after bounded `DOMContentLoaded` readiness plus a 250 ms settle period, and closes page, context, and browser in `finally`.
+
+The worker consumes only the persisted M3 budget. Total lifecycle, navigation, requests, redirects, response bytes, and browser actions are bounded. It extends its database lease every third of the lease duration, capped at ten seconds. Heartbeats and terminal writes require the current lease token, and finding persistence plus completion occurs in one transaction.
+
+M4 persists one `ScannedPage`, axe-supplied issue metadata, and one minimized occurrence per deterministic page/rule/target fingerprint. It stores no page body or screenshot. Screenshots remain deferred until M7 provides tenant-safe S3-compatible storage and retention. A completed M4 scan means one page loaded and axe finished; it is not a complete accessibility assessment or compliance certificate.
+
+## Deferred decisions
+
+- Exact S3 provider and evidence retention tiers.
+- Stripe prices and entitlement policy.
+- Production deployment platform and observability vendor.
+
+Changing a deferred decision must preserve the trust boundaries and update these docs.

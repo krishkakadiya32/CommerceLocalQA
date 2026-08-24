@@ -1,0 +1,40 @@
+{
+  "name": "accesspulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Accessibility monitoring for customer-owned public websites",
+  "packageManager": "pnpm@11.19.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "scripts": {
+    "build": "pnpm db:generate && pnpm -r --if-present build",
+    "clean": "pnpm -r --if-present clean",
+    "dev": "pnpm --parallel --filter @accesspulse/web --filter @accesspulse/api --filter @accesspulse/worker dev",
+    "dev:web": "pnpm --filter @accesspulse/web dev",
+    "dev:api": "pnpm --filter @accesspulse/api dev",
+    "dev:worker": "pnpm --filter @accesspulse/worker dev",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm db:generate && pnpm --filter @accesspulse/shared build && pnpm --filter @accesspulse/db build && pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "db:generate": "pnpm --filter @accesspulse/db db:generate",
+    "db:validate": "pnpm --filter @accesspulse/db db:validate",
+    "db:migrate": "pnpm --filter @accesspulse/db db:migrate",
+    "db:migrate:deploy": "pnpm --filter @accesspulse/db db:migrate:deploy",
+    "docker:up": "docker compose up -d --wait postgres redis",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "25.5.0",
+    "eslint": "10.0.2",
+    "globals": "17.4.0",
+    "prettier": "3.9.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.56.1",
+    "vitest": "4.1.0"
+  }
+}

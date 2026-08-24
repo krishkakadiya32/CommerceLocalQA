@@ -1,0 +1,9 @@
+{
+  "name": "@accesspulse/config",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "eslint",
+    "typescript"
+  ]
+}
