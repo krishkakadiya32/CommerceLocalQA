@@ -32,7 +32,15 @@ export const appEnvironmentSchema = z.object({
     .int()
     .min(1_000_000)
     .max(100_000_000_000)
-    .default(500 * 1_024 * 1_024),
+    .default(10 * 1_024 * 1_024 * 1_024),
+  STRIPE_SECRET_KEY: z.string().default(''),
+  STRIPE_WEBHOOK_SECRET: z.string().default(''),
+  STRIPE_PRICE_STARTER: z.string().default(''),
+  STRIPE_PRICE_GROWTH: z.string().default(''),
+  STRIPE_PRICE_AGENCY: z.string().default(''),
+  STRIPE_CHECKOUT_SUCCESS_URL: z.url().default('http://localhost:3000/?checkout=success'),
+  STRIPE_CHECKOUT_CANCEL_URL: z.url().default('http://localhost:3000/?checkout=cancelled'),
+  STRIPE_CUSTOMER_PORTAL_RETURN_URL: z.url().default('http://localhost:3000/'),
 });
 
 export type AppEnvironment = z.infer<typeof appEnvironmentSchema>;

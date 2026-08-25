@@ -106,12 +106,24 @@ The worker optionally captures one 1280×720 PNG viewport screenshot per success
 
 An upload first creates pending metadata inside quota checks, then uploads and marks it available. Failed uploads remove the pending row and best-effort delete the opaque key. This avoids exposing partial objects; periodic provider inventory reconciliation remains an operational defense for failures between provider success and process termination. An hourly worker task claims expired rows, deletes only database-owned keys, and tombstones metadata. Provider lifecycle rules are recommended as a second layer.
 
-The default entitlement permits one screenshot per page, 25 per scan, 1.5 MiB each, 500 MiB retained per organization, and 30-day retention. M8 may supply plan-specific values through the entitlement boundary. Organization erasure is owner-only, requires the exact confirmation phrase, blocks while scans are active, deletes database-owned objects, clears active session pointers, removes tenant application data, and retains only an inaccessible organization/audit tombstone.
+The artifact boundary permits one screenshot per page, 25 per scan, and at most 1.5 MiB each. M8 supplies plan-specific organization quota and retention through this boundary, with a separate deployment hard ceiling. Organization erasure is owner-only, requires the exact confirmation phrase, blocks while scans are active, deletes database-owned objects, clears active session pointers, removes tenant application data, and retains only an inaccessible organization/audit tombstone.
+
+## Stripe subscriptions and entitlements (M8)
+
+Billing belongs to an Organization. The API wraps Stripe behind one provider interface; controllers accept only the internal `starter`, `growth`, or `agency` keys and map them to configured Price IDs server-side. A PostgreSQL uniqueness constraint, organization advisory lock, and Stripe idempotency key keep one customer mapping under concurrent Checkout requests. Free Organizations need no Stripe customer.
+
+Checkout and Customer Portal return URLs are fixed configuration. Browser redirects are UX only: neither a success URL nor `checkout.session.completed` grants paid access. Only signature-verified subscription events can establish `active` or `trialing` paid state. The webhook uses the exact raw body, stores a payload hash rather than the payload, and records each Stripe event ID once in the same transaction as subscription/audit changes.
+
+Event timestamps are monotonic per subscription. A received event older than or equal to the last applied distinct event is durably acknowledged but cannot overwrite newer state; later subscription events reconcile it. Unsupported events are acknowledged and retained as minimal receipts. This is conservative under same-second ambiguity and prevents stale downgrades/upgrades from becoming authoritative.
+
+The shared plan catalog produces trusted Site, scan, crawl, and artifact limits. The API snapshots scan budgets at acceptance. A UTC calendar-month Scan is consumed when its idempotent request first creates the queued row; organization/Site advisory locks serialize allowance and active-scan checks. Site limits count non-archived rows under an organization lock. The worker resolves storage quota/retention from current subscription state at upload time, bounded again by deployment hard ceilings.
+
+Only `active` and `trialing` paid subscriptions receive paid limits. `past_due`, `unpaid`, `cancelled`, `incomplete`, `incomplete_expired`, `paused`, missing, or unknown-price state receives Free limits for new usage while existing Sites, findings, reviews, scans, and artifacts remain readable and are never erased. Downgrades block new over-limit resources but never delete existing data.
 
 ## Deferred decisions
 
 - Production S3-compatible provider and plan-specific evidence retention tiers.
-- Stripe prices and entitlement policy.
+- Final Stripe price amounts, tax configuration, and production Customer Portal configuration.
 - Production deployment platform and observability vendor.
 
 Changing a deferred decision must preserve the trust boundaries and update these docs.

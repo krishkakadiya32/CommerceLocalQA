@@ -21,6 +21,7 @@ export interface AccessPulseRequest extends Request {
   auth?: AuthContext;
   tenant?: TenantContext;
   correlationId?: string;
+  rawBody?: Buffer;
 }
 
 export function requireAuthContext(request: AccessPulseRequest): AuthContext {

@@ -241,12 +241,38 @@ aside {
   margin: 1rem 0;
   padding: 0.8rem 1rem;
 }
-.metric-grid article {
+.metric-grid article,
+.metric-grid > div {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 0.65rem;
   display: grid;
   padding: 1.25rem;
+}
+.metric-grid dt {
+  color: var(--muted);
+}
+.metric-grid dd {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 0.35rem 0 0;
+}
+.plan-actions {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  list-style: none;
+  padding: 0;
+}
+.plan-actions li {
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.plan-actions span {
+  color: var(--muted);
 }
 .metric-grid strong {
   font-size: 2rem;

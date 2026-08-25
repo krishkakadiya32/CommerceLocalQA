@@ -4,7 +4,7 @@ AccessPulse is a web-first, multi-tenant SaaS foundation for continuously monito
 
 > **Important:** Automated testing catches only a subset of accessibility problems. AccessPulse is not a compliance certificate and does not prove ADA, EAA, or WCAG compliance. A complete assessment requires knowledgeable human evaluation.
 
-This repository implements M0 through M7, including secure orchestration, bounded same-origin Playwright/axe crawling, dashboards/manual review, and privacy-conscious private evidence storage.
+This repository implements M0 through M8, including secure orchestration, bounded same-origin Playwright/axe crawling, dashboards/manual review, private evidence storage, and Organization-scoped Stripe subscription entitlements.
 
 ## Prerequisites
 
@@ -130,11 +130,24 @@ The M6 UI separates axe-generated automated findings from human checklist result
 - `DELETE /v1/artifacts/:artifactId` — owner/admin-only idempotent evidence deletion.
 - `POST /v1/organization-erasure` — owner-only active-organization erasure requiring `{ "confirmation": "ERASE ORGANIZATION" }`; blocked while scans are active.
 
-The worker accepts only server-generated PNG screenshots up to 1.5 MiB, one per page and 25 per scan. The default retained organization quota is 500 MiB and retention is 30 days. An hourly idempotent cleanup deletes expired database-owned objects. Provider lifecycle rules should mirror or exceed application retention as defense in depth.
+The worker accepts only server-generated PNG screenshots up to 1.5 MiB, one per page and 25 per scan. M8 plan entitlements set retained organization quota and retention, bounded again by the deployment hard ceiling. An hourly idempotent cleanup deletes expired database-owned objects. Provider lifecycle rules should mirror or exceed application retention as defense in depth.
 
 The storage adapter supports S3, R2, MinIO, and compatible endpoints through `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, credentials, and path-style configuration. Production buckets must remain private with least-privilege identities, encryption, ACLs disabled where supported, and network/provider logs configured not to retain presigned query strings. Public screenshots may still contain information visible to any visitor; these privacy controls do not by themselves guarantee regulatory compliance.
 
 After `pnpm build` and `pnpm docker:up`, run the real M7 acceptance flow with the production web app listening on port 3000. On Bash use `RUN_M7_FULL_E2E=true pnpm exec vitest run apps/e2e/src/m7.full-flow.integration.test.ts`; on PowerShell set `$env:RUN_M7_FULL_E2E='true'` before the Vitest command. It uses real Redis/BullMQ, Chromium, axe-core, PostgreSQL, and the private local MinIO bucket; its local fixture network allowance is dependency-injected only in the test.
+
+## M8 billing and entitlements
+
+- `GET /v1/billing` — safe current plan, status, trusted limits, and bounded usage.
+- `POST /v1/billing/checkout` — owner/admin-only Checkout for a validated internal paid plan.
+- `POST /v1/billing/portal` — owner/admin-only configured Stripe Customer Portal.
+- `POST /v1/billing/webhooks/stripe` — public only by route declaration; requires a valid raw-body Stripe signature.
+
+Set only Stripe test-mode values during local development: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, the three configured Price IDs, and fixed Checkout/portal return URLs. Do not put a publishable or secret Stripe value in `NEXT_PUBLIC_*`. A Free organization does not call Stripe. Checkout return pages are not authoritative; paid limits appear only after a verified `active` or `trialing` subscription webhook.
+
+For local webhook forwarding, run the API and use Stripe CLI test mode, for example `stripe listen --forward-to localhost:4000/v1/billing/webhooks/stripe`, then place its temporary test webhook secret in the ignored `.env`. Automated tests use a deterministic fake provider plus cryptographically signed local fixture bodies. Set `RUN_STRIPE_TEST_MODE=true` only with an externally supplied `sk_test_...` key to run the gated no-charge Stripe connectivity test.
+
+Scans are consumed when first accepted/queued and use a UTC calendar-month allowance. Idempotent retries do not consume twice. Site, active-scan, page/depth/concurrency, artifact quota, and retention limits all come from the server plan catalog. Payment failure/cancellation or downgrade applies Free/lower limits to future actions without deleting existing customer data.
 
 ## Database commands
 

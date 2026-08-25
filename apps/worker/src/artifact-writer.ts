@@ -14,11 +14,17 @@ export interface ArtifactLimits {
   retentionDays: number;
 }
 
+export interface ArtifactEntitlementResolver {
+  forOrganization(organizationId: string): Promise<ArtifactLimits>;
+}
+
+type ArtifactLimitsSource = ArtifactLimits | ArtifactEntitlementResolver;
+
 export class ArtifactWriter {
   constructor(
     private readonly database: DatabaseClient,
     private readonly storage: ArtifactStorage,
-    private readonly limits: ArtifactLimits,
+    private readonly limitsSource: ArtifactLimitsSource,
   ) {}
 
   async persistScreenshot(input: {
@@ -29,7 +35,8 @@ export class ArtifactWriter {
     body: Uint8Array;
     contentType: 'image/png';
   }) {
-    validatePngScreenshot(input.body, this.limits.maximumBytes);
+    const limits = await this.resolveLimits(input.organizationId);
+    validatePngScreenshot(input.body, limits.maximumBytes);
     if (input.contentType !== ARTIFACT_POLICY.screenshotContentType) {
       throw new Error(STORAGE_FAILURE_CODES.invalidType);
     }
@@ -57,10 +64,7 @@ export class ArtifactWriter {
           },
           _sum: { byteSize: true },
         });
-        if (
-          (usage._sum.byteSize ?? 0) + input.body.byteLength >
-          this.limits.organizationQuotaBytes
-        ) {
+        if ((usage._sum.byteSize ?? 0) + input.body.byteLength > limits.organizationQuotaBytes) {
           throw new Error(STORAGE_FAILURE_CODES.quotaExceeded);
         }
         const artifact = await transaction.evidenceArtifact.update({
@@ -68,7 +72,7 @@ export class ArtifactWriter {
           data: {
             byteSize: input.body.byteLength,
             checksumSha256,
-            retentionUntil: new Date(Date.now() + this.limits.retentionDays * 86_400_000),
+            retentionUntil: new Date(Date.now() + limits.retentionDays * 86_400_000),
           },
         });
         return { artifact, created: true };
@@ -86,7 +90,7 @@ export class ArtifactWriter {
           where: { scanId: input.scanId, status: { in: ['pending', 'available'] } },
         }),
       ]);
-      if ((usage._sum.byteSize ?? 0) + input.body.byteLength > this.limits.organizationQuotaBytes) {
+      if ((usage._sum.byteSize ?? 0) + input.body.byteLength > limits.organizationQuotaBytes) {
         throw new Error(STORAGE_FAILURE_CODES.quotaExceeded);
       }
       if (scanCount >= ARTIFACT_POLICY.maximumArtifactsPerScan) {
@@ -103,7 +107,7 @@ export class ArtifactWriter {
           contentType: input.contentType,
           byteSize: input.body.byteLength,
           checksumSha256,
-          retentionUntil: new Date(Date.now() + this.limits.retentionDays * 86_400_000),
+          retentionUntil: new Date(Date.now() + limits.retentionDays * 86_400_000),
         },
       });
       return { artifact, created: true };
@@ -133,5 +137,12 @@ export class ArtifactWriter {
       }
       throw new Error(STORAGE_FAILURE_CODES.uploadFailed, { cause: error });
     }
+  }
+
+  private async resolveLimits(organizationId: string): Promise<ArtifactLimits> {
+    if ('forOrganization' in this.limitsSource) {
+      return this.limitsSource.forOrganization(organizationId);
+    }
+    return this.limitsSource;
   }
 }

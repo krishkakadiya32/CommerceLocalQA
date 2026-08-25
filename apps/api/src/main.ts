@@ -9,7 +9,7 @@ import { appEnvironmentSchema } from './config.js';
 
 async function bootstrap(): Promise<void> {
   const environment = appEnvironmentSchema.parse(process.env);
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   configureApplication(app, environment);
   await app.listen(environment.API_PORT, '0.0.0.0');
 }

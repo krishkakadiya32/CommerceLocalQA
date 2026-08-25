@@ -128,6 +128,16 @@ Screenshots are privacy-sensitive even though scans cover public pages: visible 
 
 The centralized case-insensitive URL redactor replaces values for `token`, `access_token`, `auth`, `authorization`, `password`, `passwd`, `secret`, `api_key`, `apikey`, `key`, `session`, `sessionid`, `code`, `jwt`, `signature`, and `sig` in display/log contexts. Crawl identity retains meaningful parameters separately. Logs and audit metadata must never contain signed URLs, object credentials, screenshot bytes, or sensitive query values.
 
+### M8 billing and webhook safety
+
+Billing scope comes only from the authenticated active Organization and revalidated membership. Owners/admins may start Checkout or open the Customer Portal; members may view the bounded billing summary. The API never accepts an Organization ID, Stripe Customer ID, arbitrary Price ID, Checkout return URL, or entitlement object from the browser. Configured return URLs prevent open redirects.
+
+Stripe webhooks are the one public billing mutation route. They bypass cookie authentication and browser Origin checks only through explicit route metadata, then require Stripe verification against the exact raw bytes and configured webhook secret. Missing/tampered signatures fail before JSON is trusted. Full events, signatures, secret keys, Checkout URLs, card details, and payment methods are never logged or audited.
+
+`StripeEvent.stripeEventId` is durable replay protection. Receipt insertion, subscription mutation, and verified-state audit events share one database transaction, so retries after a failed transaction remain processable and duplicate delivery has no duplicate effect. Per-subscription event time prevents older or same-time ambiguous events from replacing newer state. Customer/Organization mismatches fail closed and do not mutate either tenant.
+
+Only mapped Price IDs with `active` or `trialing` state grant paid entitlements. Checkout success and invoice events cannot forge a plan. Payment failure reduces new usage to Free limits without deleting data. Site, Scan, and artifact quota decisions are tenant-scoped and server-counted; advisory locks prevent ordinary concurrent bypass, and scan idempotency is checked before usage is counted.
+
 ## Supply chain and operations
 
 Pin lockfile dependencies, run lint/typecheck/tests in CI, scan dependencies and container images, use non-root minimal runtime images, and patch Chromium promptly. Back up PostgreSQL and test restoration. Monitor SSRF denials, authorization failures, queue age, worker crashes, scan budgets, and unusual artifact volume.

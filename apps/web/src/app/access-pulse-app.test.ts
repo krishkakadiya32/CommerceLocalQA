@@ -38,4 +38,14 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('ERASE ORGANIZATION');
     expect(source).not.toContain('objectKey');
   });
+
+  it('renders server-derived billing state without client Price identifiers or forged success', () => {
+    expect(source).toContain('/v1/billing');
+    expect(source).toContain('/v1/billing/checkout');
+    expect(source).toContain('/v1/billing/portal');
+    expect(source).toContain('verified Stripe subscription state');
+    expect(source).toContain('Scans this UTC month');
+    expect(source).not.toContain('price_starter');
+    expect(source).not.toContain('STRIPE_SECRET_KEY');
+  });
 });

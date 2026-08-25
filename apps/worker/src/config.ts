@@ -25,7 +25,7 @@ const workerEnvironmentSchema = z.object({
     .int()
     .min(1_000_000)
     .max(100_000_000_000)
-    .default(500 * 1_024 * 1_024),
+    .default(10 * 1_024 * 1_024 * 1_024),
 });
 
 export type WorkerEnvironment = z.infer<typeof workerEnvironmentSchema>;

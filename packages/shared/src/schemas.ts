@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { PAID_BILLING_PLAN_KEYS } from './billing.js';
+
 export const structuredErrorSchema = z.object({
   code: z.string().min(1),
   message: z.string().min(1),
@@ -16,6 +18,14 @@ const emailSchema = z
 const passwordSchema = z.string().min(12).max(128);
 const organizationNameSchema = z.string().trim().min(2).max(100);
 const identifierSchema = z.string().min(1).max(64);
+
+export const billingCheckoutSchema = z
+  .object({
+    plan: z.enum(PAID_BILLING_PLAN_KEYS),
+  })
+  .strict();
+
+export type BillingCheckoutInput = z.infer<typeof billingCheckoutSchema>;
 
 export const signUpSchema = z
   .object({

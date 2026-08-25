@@ -62,6 +62,8 @@ Tests: cross-tenant artifact denial, content/size bounds, expiry, retention, and
 
 ## M8 — Stripe subscriptions and entitlements
 
+Status: implemented. Organization billing uses a Stripe provider boundary, server-mapped plan catalog, Checkout/Customer Portal, raw-body signed and durably idempotent webhooks, conservative event ordering, and database-backed Site/scan/artifact entitlements. Only verified active/trialing subscriptions receive paid limits; billing failure or downgrade never deletes results.
+
 Implement checkout/customer portal, signed idempotent webhooks, subscription state, plan entitlements, and server-enforced scan budgets. Billing failure must not erase customer results.
 
 Tests: webhook signatures/replays/out-of-order events, tenant mapping, and entitlement limits.

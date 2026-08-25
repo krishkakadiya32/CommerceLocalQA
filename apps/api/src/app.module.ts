@@ -41,6 +41,10 @@ import { ArtifactsService } from './artifacts/artifacts.service.js';
 import { ARTIFACT_STORAGE, createArtifactStorage } from './artifacts/artifact-storage.provider.js';
 import { OrganizationErasureController } from './organizations/organization-erasure.controller.js';
 import { OrganizationErasureService } from './organizations/organization-erasure.service.js';
+import { BillingController } from './billing/billing.controller.js';
+import { BillingService } from './billing/billing.service.js';
+import { BILLING_PROVIDER } from './billing/billing-provider.js';
+import { createStripeBillingProvider } from './billing/stripe-billing.provider.js';
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }])],
@@ -58,6 +62,7 @@ import { OrganizationErasureService } from './organizations/organization-erasure
     ManualChecksController,
     ArtifactsController,
     OrganizationErasureController,
+    BillingController,
   ],
   providers: [
     {
@@ -83,10 +88,16 @@ import { OrganizationErasureService } from './organizations/organization-erasure
     ManualChecksService,
     ArtifactsService,
     OrganizationErasureService,
+    BillingService,
     {
       provide: ARTIFACT_STORAGE,
       inject: [APP_ENVIRONMENT],
       useFactory: createArtifactStorage,
+    },
+    {
+      provide: BILLING_PROVIDER,
+      inject: [APP_ENVIRONMENT],
+      useFactory: createStripeBillingProvider,
     },
     { provide: SAFE_PUBLIC_HTTP_CLIENT, useFactory: () => new SafePublicHttpClient() },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

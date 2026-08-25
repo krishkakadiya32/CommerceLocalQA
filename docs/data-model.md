@@ -18,7 +18,8 @@ Every tenant-owned row belongs to an `Organization` directly or through a mandat
 - `IssueOccurrence`: evidence that an issue appeared on a scanned page in a scan; includes bounded impact, locator, summary, evidence hash, and optional artifact key.
 - `ManualCheck`: organization/site-owned, versioned human-checklist result with category, controlled status, guidance, optional reviewer, bounded plain-text notes, and review time.
 - `EvidenceArtifact`: immutable organization/Site/Scan/page-owned private-object metadata with opaque key, fixed type/MIME, byte size, SHA-256 checksum, availability state, retention deadline, and deletion timestamps.
-- `Subscription`: organization-owned Stripe customer/subscription references, plan, status, period, and entitlement snapshot.
+- `Subscription`: one-per-organization Stripe customer/subscription references, mapped Price/plan, controlled billing status, periods, cancellation/trial state, last-applied event ordering, and entitlement snapshot.
+- `StripeEvent`: durable unique Stripe event receipt containing type/time/payload hash and an optional Organization relationship; no full payment payload is retained.
 - `AuditLog`: organization-owned actor/action/target record with safe structured metadata and timestamp.
 
 ## Relationships
@@ -31,7 +32,8 @@ User ──< Session
                               │      │                    └──< EvidenceArtifact
                               │      ├──< AccessibilityIssue ────────^
                               │      └──< ManualCheck
-                              ├──< Subscription
+                              ├──── Subscription
+                              ├──< StripeEvent
                               └──< AuditLog
 ```
 
@@ -93,3 +95,7 @@ M6 adds immutable per-scan `newIssues`, `fixedIssues`, and `regressedIssues` sum
 M7 adds `EvidenceArtifact` with direct composite-safe tenant relationships to Organization, Site, Scan, and ScannedPage. `(scannedPageId, artifactType)` limits a page to one screenshot, while unique opaque `objectKey` prevents aliasing. `status` moves through `pending`, `available`, `delete_failed`, and `deleted`; only available, unexpired rows may be signed. Retention indexes support bounded cleanup claims, and organization/scan indexes support quota and detail queries.
 
 Organizations gain `erasureRequestedAt` and `erasedAt`. Successful erasure deletes Sites and their tenant children, subscriptions, memberships, and storage objects, nulls active session pointers, and retains a renamed inaccessible Organization plus minimal requested/completed AuditLog tombstones. This is an application workflow, not a representation of regulatory compliance.
+
+M8 makes `Subscription.organizationId`, Stripe customer ID, and Stripe subscription ID unique. It adds Price ID, UTC period start/end, cancel-at-period-end, trial end, and last-applied Stripe event time/ID. `StripeEvent` has a globally unique Stripe event ID and SHA-256 payload integrity value; event processing stores no full Stripe body. Organization erasure removes the Subscription, while minimal event receipts may retain a null Organization reference to continue replay defense without exposing tenant content or payment details.
+
+Scan usage uses accepted `Scan.createdAt` rows in the current UTC calendar month. Idempotent retries reuse the existing row and therefore do not consume again. Site allowance counts only non-archived Sites. No downgrade or payment state performs destructive data migration.

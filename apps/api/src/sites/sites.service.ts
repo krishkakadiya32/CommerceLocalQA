@@ -12,6 +12,7 @@ import { Injectable } from '@nestjs/common';
 import { AppException } from '../common/app.exception.js';
 import type { AuthContext, TenantContext } from '../common/request-context.js';
 import { DatabaseService } from '../database/database.service.js';
+import { EntitlementsService } from '../scans/entitlements.service.js';
 
 const siteSelection = {
   id: true,
@@ -46,7 +47,10 @@ function isUniqueConstraintError(error: unknown): boolean {
 
 @Injectable()
 export class SitesService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly entitlements: EntitlementsService,
+  ) {}
 
   async create(
     tenant: TenantContext,
@@ -62,7 +66,20 @@ export class SitesService {
       throw error;
     }
     try {
+      const limits = await this.entitlements.forOrganization(tenant.organizationId);
       return await this.database.client.$transaction(async (transaction) => {
+        await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-limit:${tenant.organizationId}`}, 0))`;
+        const activeSites = await transaction.site.count({
+          where: { organizationId: tenant.organizationId, archivedAt: null },
+        });
+        if (activeSites >= limits.maximumSites) {
+          throw new AppException(409, {
+            code: 'SITE_LIMIT_EXCEEDED',
+            title: 'Site limit reached',
+            detail: 'Archive an existing Site or change plan before adding another Site.',
+            details: { maximumSites: limits.maximumSites },
+          });
+        }
         const site = await transaction.site.create({
           data: {
             organizationId: tenant.organizationId,

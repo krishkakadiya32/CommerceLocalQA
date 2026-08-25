@@ -86,6 +86,8 @@ enum SubscriptionStatus {
   cancelled
   unpaid
   incomplete
+  incomplete_expired
+  paused
 }
 
 enum ArtifactType {
@@ -130,6 +132,7 @@ model Organization {
   occurrences   IssueOccurrence[]
   manualChecks  ManualCheck[]
   subscriptions Subscription[]
+  stripeEvents  StripeEvent[]
   auditLogs     AuditLog[]
   artifacts     EvidenceArtifact[]
   activeSessions Session[]         @relation("ActiveOrganization")
@@ -428,15 +431,37 @@ model Subscription {
   organizationId       String
   stripeCustomerId     String             @unique
   stripeSubscriptionId String?            @unique
+  stripePriceId        String?
   planKey              String
   status               SubscriptionStatus
+  currentPeriodStart   DateTime?
   currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  trialEnd             DateTime?
+  lastStripeEventAt    DateTime?
+  lastStripeEventId    String?
   entitlementSnapshot  Json
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
   organization         Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  @@unique([organizationId])
   @@index([organizationId, status])
+  @@index([status, currentPeriodEnd])
+}
+
+model StripeEvent {
+  id               String        @id @default(cuid())
+  stripeEventId    String        @unique
+  eventType        String
+  eventCreatedAt   DateTime
+  payloadSha256    String
+  organizationId  String?
+  processedAt      DateTime      @default(now())
+  organization     Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, processedAt])
+  @@index([eventType, eventCreatedAt])
 }
 
 model AuditLog {

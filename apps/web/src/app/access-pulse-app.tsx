@@ -25,6 +25,50 @@ interface DashboardPayload {
   recentScans: ScanPayload[];
 }
 
+interface BillingPayload {
+  plan: 'free' | 'starter' | 'growth' | 'agency';
+  planName: string;
+  status:
+    | 'free'
+    | 'trialing'
+    | 'active'
+    | 'past_due'
+    | 'unpaid'
+    | 'cancelled'
+    | 'incomplete'
+    | 'incomplete_expired'
+    | 'paused';
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
+  trialEnd: string | null;
+  hasBillingCustomer: boolean;
+  entitlements: {
+    maximumSites: number;
+    maximumScansPerPeriod: number;
+    maximumPages: number;
+    artifactOrganizationQuotaBytes: number;
+    artifactRetentionDays: number;
+  };
+  availablePlans: Array<{
+    key: 'starter' | 'growth' | 'agency';
+    name: string;
+    entitlements: {
+      maximumSites: number;
+      maximumScansPerPeriod: number;
+      maximumPages: number;
+      artifactOrganizationQuotaBytes: number;
+      artifactRetentionDays: number;
+    };
+  }>;
+  usage: {
+    sites: number;
+    scansThisPeriod: number;
+    retainedArtifactBytes: number;
+    retainedArtifactCount: number;
+  };
+}
+
 interface ProblemDetails {
   detail?: string;
 }
@@ -208,6 +252,7 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 export function AccessPulseApp() {
   const [session, setSession] = useState<SessionPayload | null>(null);
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
+  const [billing, setBilling] = useState<BillingPayload | null>(null);
   const [sites, setSites] = useState<SitePayload[]>([]);
   const [selectedSite, setSelectedSite] = useState<SitePayload | null>(null);
   const [challenge, setChallenge] = useState<VerificationChallenge | null>(null);
@@ -243,16 +288,19 @@ export function AccessPulseApp() {
     setSession(payload);
     if (!payload.activeOrganizationId) {
       setDashboard(null);
+      setBilling(null);
       setSites([]);
       setSelectedSite(null);
       setScans([]);
       return;
     }
-    const [nextDashboard, sites] = await Promise.all([
+    const [nextDashboard, sites, nextBilling] = await Promise.all([
       apiRequest<DashboardPayload>('/v1/dashboard'),
       apiRequest<SitePayload[]>('/v1/sites'),
+      apiRequest<BillingPayload>('/v1/billing'),
     ]);
     setDashboard(nextDashboard);
+    setBilling(nextBilling);
     setSites(sites);
     setSelectedSite((current) => sites.find(({ id }) => id === current?.id) ?? null);
   }, []);
@@ -511,9 +559,40 @@ export function AccessPulseApp() {
     await apiRequest('/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
     setSession(null);
     setDashboard(null);
+    setBilling(null);
     setSites([]);
     setSelectedSite(null);
     setScans([]);
+  }
+
+  async function startCheckout(plan: 'starter' | 'growth' | 'agency'): Promise<void> {
+    setError(null);
+    try {
+      const response = await apiRequest<{ checkoutUrl: string }>('/v1/billing/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ plan }),
+      });
+      const url = safeHttpUrl(response.checkoutUrl);
+      if (!url) throw new Error('The billing provider returned an invalid Checkout URL.');
+      window.location.assign(url);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Checkout could not be started.');
+    }
+  }
+
+  async function openBillingPortal(): Promise<void> {
+    setError(null);
+    try {
+      const response = await apiRequest<{ portalUrl: string }>('/v1/billing/portal', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      const url = safeHttpUrl(response.portalUrl);
+      if (!url) throw new Error('The billing provider returned an invalid portal URL.');
+      window.location.assign(url);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Billing portal could not be opened.');
+    }
   }
 
   async function eraseActiveOrganization(): Promise<void> {
@@ -843,6 +922,101 @@ export function AccessPulseApp() {
                   <span>Sites with regressions</span>
                 </article>
               </div>
+              {billing ? (
+                <section className="sites-panel" aria-labelledby="billing-title">
+                  <div className="detail-heading">
+                    <div>
+                      <p className="eyebrow">Billing and usage</p>
+                      <h2 id="billing-title">{billing.planName} plan</h2>
+                      <p>
+                        Billing status: <strong>{billing.status.replaceAll('_', ' ')}</strong>
+                        {billing.cancelAtPeriodEnd
+                          ? ` · Cancels at the end of the current period (${new Date(
+                              billing.currentPeriodEnd,
+                            ).toLocaleDateString()})`
+                          : ''}
+                      </p>
+                    </div>
+                    {canManageWorkspace && billing.hasBillingCustomer ? (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => void openBillingPortal()}
+                      >
+                        Manage billing in Stripe
+                      </button>
+                    ) : null}
+                  </div>
+                  {['past_due', 'unpaid', 'incomplete', 'incomplete_expired'].includes(
+                    billing.status,
+                  ) ? (
+                    <div className="coverage-warning" role="status">
+                      <strong>Billing action is needed</strong>
+                      <span>
+                        Existing results remain available, but new usage follows Free plan limits
+                        until Stripe confirms an active or trialing subscription.
+                      </span>
+                    </div>
+                  ) : null}
+                  <dl className="metric-grid" aria-label="Plan usage and server limits">
+                    <div>
+                      <dt>Active Sites</dt>
+                      <dd>
+                        {billing.usage.sites} / {billing.entitlements.maximumSites}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Scans this UTC month</dt>
+                      <dd>
+                        {billing.usage.scansThisPeriod} /{' '}
+                        {billing.entitlements.maximumScansPerPeriod}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Maximum pages per scan</dt>
+                      <dd>{billing.entitlements.maximumPages}</dd>
+                    </div>
+                    <div>
+                      <dt>Retained screenshot evidence</dt>
+                      <dd>
+                        {(billing.usage.retainedArtifactBytes / 1_048_576).toFixed(1)} /{' '}
+                        {(billing.entitlements.artifactOrganizationQuotaBytes / 1_048_576).toFixed(
+                          0,
+                        )}{' '}
+                        MiB · {billing.entitlements.artifactRetentionDays} days
+                      </dd>
+                    </div>
+                  </dl>
+                  <ul className="plan-actions" aria-label="Available paid plans">
+                    {billing.availablePlans.map((plan) => (
+                      <li key={plan.key}>
+                        <strong>{plan.name}</strong>
+                        <span>
+                          {plan.entitlements.maximumSites} Sites ·{' '}
+                          {plan.entitlements.maximumScansPerPeriod} scans per UTC month ·{' '}
+                          {plan.entitlements.maximumPages} pages per scan ·{' '}
+                          {plan.entitlements.artifactRetentionDays}-day evidence retention
+                        </span>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={!canManageWorkspace || billing.plan === plan.key}
+                          onClick={() => void startCheckout(plan.key)}
+                        >
+                          {billing.plan === plan.key
+                            ? `${plan.name} is current`
+                            : `Choose ${plan.name} with Stripe Checkout`}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    A Checkout return page never changes entitlements by itself. AccessPulse waits
+                    for verified Stripe subscription state. Downgrades do not delete Sites,
+                    findings, or evidence.
+                  </p>
+                </section>
+              ) : null}
               {dashboard.scans.recentFailures || dashboard.scans.recentPartial ? (
                 <div className="coverage-warning" role="status">
                   <strong>Recent coverage needs attention</strong>

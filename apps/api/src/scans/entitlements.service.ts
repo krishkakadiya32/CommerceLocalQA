@@ -1,33 +1,51 @@
-import { MVP_SCAN_LIMITS, SCAN_BUDGET_VERSION, type RequestScanInput } from '@accesspulse/shared';
+import {
+  MVP_SCAN_LIMITS,
+  SCAN_BUDGET_VERSION,
+  resolveEffectivePlan,
+  type BillingPlanKey,
+  type RequestScanInput,
+} from '@accesspulse/shared';
 import { Injectable } from '@nestjs/common';
 
 import { AppException } from '../common/app.exception.js';
+import { DatabaseService } from '../database/database.service.js';
 
 export interface ScanEntitlements {
+  planKey: BillingPlanKey;
+  maximumSites: number;
+  maximumScansPerPeriod: number;
   maximumPages: number;
   maximumCrawlDepth: number;
+  crawlerConcurrency: number;
   maximumActiveScansPerSite: number;
   maximumActiveScansPerOrganization: number;
+  artifactOrganizationQuotaBytes: number;
+  artifactRetentionDays: number;
+  artifactMaximumBytes: number;
 }
 
 @Injectable()
 export class EntitlementsService {
-  forOrganization(organizationId: string): ScanEntitlements {
-    void organizationId;
+  constructor(private readonly database: DatabaseService) {}
+
+  async forOrganization(organizationId: string): Promise<ScanEntitlements> {
+    const subscription = await this.database.client.subscription.findUnique({
+      where: { organizationId },
+      select: { planKey: true, status: true },
+    });
+    const plan = resolveEffectivePlan(subscription?.planKey, subscription?.status);
     return {
-      maximumPages: MVP_SCAN_LIMITS.maximumPages,
-      maximumCrawlDepth: MVP_SCAN_LIMITS.maximumCrawlDepth,
-      maximumActiveScansPerSite: MVP_SCAN_LIMITS.maximumActiveScansPerSite,
-      maximumActiveScansPerOrganization: MVP_SCAN_LIMITS.maximumActiveScansPerOrganization,
+      planKey: plan.key,
+      ...plan.entitlements,
     };
   }
 
-  trustedBudget(
+  async trustedBudget(
     organizationId: string,
     siteLimits: { maxPages: number; maxDepth: number },
     request: RequestScanInput,
   ) {
-    const entitlement = this.forOrganization(organizationId);
+    const entitlement = await this.forOrganization(organizationId);
     const maximumPages = Math.min(entitlement.maximumPages, siteLimits.maxPages);
     const maximumCrawlDepth = Math.min(entitlement.maximumCrawlDepth, siteLimits.maxDepth);
     if (
@@ -50,7 +68,10 @@ export class EntitlementsService {
       perPageTimeoutMs: MVP_SCAN_LIMITS.perPageTimeoutMs,
       maximumResponseBytes: MVP_SCAN_LIMITS.maximumResponseBytes,
       maximumRequestsPerPage: MVP_SCAN_LIMITS.maximumRequestsPerPage,
-      crawlerConcurrency: MVP_SCAN_LIMITS.crawlerConcurrency,
+      crawlerConcurrency: Math.min(
+        entitlement.crawlerConcurrency,
+        MVP_SCAN_LIMITS.crawlerConcurrency,
+      ),
     } as const;
   }
 }

@@ -7,6 +7,7 @@ import {
   scanJobSchema,
   type ScanHistoryQueryInput,
   type RequestScanInput,
+  currentUtcBillingPeriod,
 } from '@accesspulse/shared';
 import { FINGERPRINT_VERSION } from '@accesspulse/shared/scanner-evidence';
 import { NetworkSecurityError } from '@accesspulse/shared/network-security';
@@ -171,7 +172,10 @@ export class ScansService {
       }
       throw error;
     }
-    const budget = this.entitlements.trustedBudget(tenant.organizationId, candidate, input);
+    const [budget, limits] = await Promise.all([
+      this.entitlements.trustedBudget(tenant.organizationId, candidate, input),
+      this.entitlements.forOrganization(tenant.organizationId),
+    ]);
 
     const scan = await this.database.client.$transaction(async (transaction) => {
       await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tenant.organizationId}, 0))`;
@@ -201,8 +205,8 @@ export class ScansService {
       });
       if (existing) return existing;
 
-      const limits = this.entitlements.forOrganization(tenant.organizationId);
-      const [siteActive, organizationActive] = await Promise.all([
+      const billingPeriod = currentUtcBillingPeriod();
+      const [siteActive, organizationActive, periodUsage] = await Promise.all([
         transaction.scan.count({
           where: {
             organizationId: tenant.organizationId,
@@ -213,6 +217,12 @@ export class ScansService {
         transaction.scan.count({
           where: { organizationId: tenant.organizationId, status: { in: ['queued', 'running'] } },
         }),
+        transaction.scan.count({
+          where: {
+            organizationId: tenant.organizationId,
+            createdAt: { gte: billingPeriod.start, lt: billingPeriod.end },
+          },
+        }),
       ]);
       if (
         siteActive >= limits.maximumActiveScansPerSite ||
@@ -222,6 +232,14 @@ export class ScansService {
           code: 'ACTIVE_SCAN_LIMIT_REACHED',
           title: 'Active scan limit reached',
           detail: 'Wait for an active orchestration job to finish before requesting another scan.',
+        });
+      }
+      if (periodUsage >= limits.maximumScansPerPeriod) {
+        throw new AppException(429, {
+          code: 'SCAN_ALLOWANCE_EXCEEDED',
+          title: 'Scan allowance reached',
+          detail: 'This organization has used its scan allowance for the current UTC month.',
+          details: { maximumScansPerPeriod: limits.maximumScansPerPeriod },
         });
       }
 

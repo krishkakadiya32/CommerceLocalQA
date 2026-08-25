@@ -238,7 +238,7 @@ describe('M3 scan API orchestration and tenant isolation', () => {
         maximumPages: 5,
         maximumCrawlDepth: 1,
         maximumRedirects: 3,
-        crawlerConcurrency: 2,
+        crawlerConcurrency: 1,
       },
     });
     scanAId = response.body.id as string;

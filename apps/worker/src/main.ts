@@ -4,6 +4,7 @@ import { Worker } from 'bullmq';
 import { S3ArtifactStorage } from '@accesspulse/storage';
 
 import { ArtifactRetentionCleaner } from './artifact-retention.js';
+import { DatabaseArtifactEntitlementResolver } from './artifact-entitlements.js';
 import { ArtifactWriter } from './artifact-writer.js';
 import { parseWorkerEnvironment } from './config.js';
 import { ScanProcessor } from './scan-processor.js';
@@ -20,11 +21,12 @@ function bootstrap(): void {
     secretAccessKey: environment.S3_SECRET_ACCESS_KEY,
     forcePathStyle: environment.S3_FORCE_PATH_STYLE,
   });
-  const artifactWriter = new ArtifactWriter(database, storage, {
+  const artifactEntitlements = new DatabaseArtifactEntitlementResolver(database, {
     maximumBytes: environment.ARTIFACT_MAX_BYTES,
     organizationQuotaBytes: environment.ARTIFACT_ORG_QUOTA_BYTES,
     retentionDays: environment.ARTIFACT_RETENTION_DAYS,
   });
+  const artifactWriter = new ArtifactWriter(database, storage, artifactEntitlements);
   const processor = new ScanProcessor(
     database,
     undefined,

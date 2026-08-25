@@ -83,6 +83,14 @@ export const ORGANIZATION_ERASURE_AUDIT_ACTIONS = {
   completed: 'organization.erasure_completed',
 } as const;
 
+export const BILLING_AUDIT_ACTIONS = {
+  checkoutStarted: 'billing.checkout_started',
+  portalOpened: 'billing.portal_opened',
+  subscriptionActivated: 'billing.subscription_activated',
+  subscriptionChanged: 'billing.subscription_changed',
+  subscriptionCancelled: 'billing.subscription_cancelled',
+} as const;
+
 export const SITE_AUDIT_ACTIONS = {
   created: 'site.created',
   updated: 'site.updated',
