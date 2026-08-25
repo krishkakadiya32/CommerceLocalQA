@@ -24,7 +24,7 @@ export class CsrfOriginGuard implements CanActivate {
     ]);
     if (externalWebhook) return true;
     const origin = request.headers.origin;
-    if (origin !== this.environment.WEB_ORIGIN) {
+    if (typeof origin !== 'string' || origin !== this.environment.WEB_ORIGIN) {
       throw new AppException(403, {
         code: 'CSRF_ORIGIN_REJECTED',
         title: 'Request origin rejected',

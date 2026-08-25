@@ -7,6 +7,7 @@ import {
   type AccessPulseRequest,
 } from '../common/request-context.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { DistributedRateLimit } from '../common/distributed-rate-limit.decorator.js';
 import { RequireOrganizationRoles } from './organization-roles.decorator.js';
 import { OrganizationErasureService } from './organization-erasure.service.js';
 
@@ -15,6 +16,7 @@ export class OrganizationErasureController {
   constructor(private readonly erasure: OrganizationErasureService) {}
 
   @Post()
+  @DistributedRateLimit({ limit: 3, windowMs: 60 * 60_000, scope: 'tenant' })
   @RequireOrganizationRoles('owner')
   erase(
     @Req() request: AccessPulseRequest,

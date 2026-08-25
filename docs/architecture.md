@@ -120,10 +120,22 @@ The shared plan catalog produces trusted Site, scan, crawl, and artifact limits.
 
 Only `active` and `trialing` paid subscriptions receive paid limits. `past_due`, `unpaid`, `cancelled`, `incomplete`, `incomplete_expired`, `paused`, missing, or unknown-price state receives Free limits for new usage while existing Sites, findings, reviews, scans, and artifacts remain readable and are never erased. Downgrades block new over-limit resources but never delete existing data.
 
+## Production hardening (M9)
+
+Web, API, and worker ship as separate multi-stage, non-root images. API and worker runtime filesystems are read-only apart from bounded temporary storage; the worker installs only Chromium and runs as the unprivileged `node` user with explicit resource and seccomp/egress guidance. Migrations use a separate release target and `prisma migrate deploy` before application rollout.
+
+Abuse-sensitive routes use a Redis-backed fixed-window limiter after authentication/tenant resolution where applicable. Rate-limit identities are HMACed and shared across API replicas; Redis failure closes only protected mutations rather than silently reverting to process-local state. Trusted-proxy hops and the single credentialed web origin are explicit configuration.
+
+Liveness proves only that the process responds. Readiness checks PostgreSQL, Redis, and the configured private artifact bucket without exposing dependency details. Worker readiness is a fresh file written only after BullMQ reports ready. SIGTERM stops new BullMQ claims, waits for active work within a bounded deadline, stops maintenance/lease work, and closes database/queue resources.
+
+Queued Scans with `enqueuedAt = null` are a durable reconciliation set. A bounded API maintenance loop republishes their versioned payload with the existing deterministic job ID, then conditionally stamps/audits publication. Concurrent reconciliation or producer retry cannot create another Scan or another usage charge.
+
+HTTP logs use correlation ID, safe path without query, status, duration, and organization ID where resolved. Scanner logs retain safe identifiers/failure categories. Secrets, credentials, signatures, signed URLs, raw evidence, and query values remain excluded. External telemetry is an optional deployment sink for these allowlisted events rather than a credentialed repository dependency.
+
 ## Deferred decisions
 
 - Production S3-compatible provider and plan-specific evidence retention tiers.
 - Final Stripe price amounts, tax configuration, and production Customer Portal configuration.
-- Production deployment platform and observability vendor.
+- Production deployment platform and observability vendor; M9 supplies provider-neutral containers and contracts, not a public deployment.
 
 Changing a deferred decision must preserve the trust boundaries and update these docs.

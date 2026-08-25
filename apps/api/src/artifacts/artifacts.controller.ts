@@ -7,6 +7,7 @@ import {
   type AccessPulseRequest,
 } from '../common/request-context.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { DistributedRateLimit } from '../common/distributed-rate-limit.decorator.js';
 import { RequireOrganizationRoles } from '../organizations/organization-roles.decorator.js';
 import { ArtifactsService } from './artifacts.service.js';
 
@@ -15,6 +16,7 @@ export class ArtifactsController {
   constructor(private readonly artifacts: ArtifactsService) {}
 
   @Get(':artifactId/access')
+  @DistributedRateLimit({ limit: 30, windowMs: 60_000, scope: 'tenant' })
   @RequireOrganizationRoles('owner', 'admin', 'member')
   access(
     @Req() request: AccessPulseRequest,

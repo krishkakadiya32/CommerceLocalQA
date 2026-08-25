@@ -7,10 +7,10 @@ import {
   type SwitchOrganizationInput,
 } from '@accesspulse/shared';
 import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 
 import { Public } from '../common/public.decorator.js';
+import { DistributedRateLimit } from '../common/distributed-rate-limit.decorator.js';
 import { requireAuthContext, type AccessPulseRequest } from '../common/request-context.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { AuthService } from './auth.service.js';
@@ -24,7 +24,7 @@ export class AuthController {
   ) {}
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @DistributedRateLimit({ limit: 10, windowMs: 60_000, scope: 'ip' })
   @Post('signup')
   async signUp(
     @Body(new ZodValidationPipe(signUpSchema)) input: SignUpInput,
@@ -36,7 +36,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @DistributedRateLimit({ limit: 20, windowMs: 60_000, scope: 'ip' })
   @Post('login')
   @HttpCode(200)
   async signIn(

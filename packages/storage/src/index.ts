@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -37,6 +38,7 @@ export interface ArtifactStorage {
   }): Promise<void>;
   deleteObject(objectKey: string): Promise<void>;
   signedGetUrl(objectKey: string, expiresInSeconds: number): Promise<string>;
+  healthCheck?(): Promise<void>;
 }
 
 export interface S3StorageConfiguration {
@@ -93,6 +95,10 @@ export class S3ArtifactStorage implements ArtifactStorage {
       new GetObjectCommand({ Bucket: this.configuration.bucket, Key: objectKey }),
       { expiresIn: expiresInSeconds },
     );
+  }
+
+  async healthCheck(): Promise<void> {
+    await this.client.send(new HeadBucketCommand({ Bucket: this.configuration.bucket }));
   }
 }
 

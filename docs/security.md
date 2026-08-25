@@ -141,3 +141,15 @@ Only mapped Price IDs with `active` or `trialing` state grant paid entitlements.
 ## Supply chain and operations
 
 Pin lockfile dependencies, run lint/typecheck/tests in CI, scan dependencies and container images, use non-root minimal runtime images, and patch Chromium promptly. Back up PostgreSQL and test restoration. Monitor SSRF denials, authorization failures, queue age, worker crashes, scan budgets, and unusual artifact volume.
+
+### M9 production controls
+
+Production startup rejects missing/short session-key material, disabled distributed limiting, local object credentials, missing Stripe/Price configuration, and non-HTTPS public/Checkout/Portal origins. Validation errors name variables but never echo values. `trust proxy` is disabled unless an exact hop count is configured; only Express's resulting client address is used for IP limits.
+
+Credentialed CORS reflects only the configured web origin. Unsafe cookie-authenticated requests still require the same exact Origin. API responses are `no-store` and carry restrictive CSP, frame, MIME, referrer, and permissions headers plus production HSTS. The current Next.js hydration output requires narrowly documented `unsafe-inline` script/style directives; `unsafe-eval`, third-party script origins, embedding, plugins, and broad network destinations remain forbidden. Moving to per-response nonces is a P1 hardening item.
+
+Redis fixed windows protect signup/login, ownership checks, Scan creation, billing sessions/webhooks, artifact signing, and erasure. Actor/tenant scope is selected only after server authentication and membership; public endpoints use the trusted-proxy-derived address. Redis keys contain an HMAC digest, not raw IP/email/token. Protected operations fail closed with a structured 503 when Redis is unavailable and return structured 429 responses when limited.
+
+Application SSRF checks remain defense in depth. Production worker networks must independently deny private, local, link-local, metadata, reserved, and control-plane destinations. Chromium runs non-root with sandbox-compatible seccomp, no privileges/capabilities, read-only root, bounded temp/shm, and CPU/memory/PID ceilings. Since browser and worker control traffic currently share a namespace, a filtered browser-egress proxy or separate namespace is recommended before high-risk scale.
+
+CI performs frozen install, migrations/status, quality gates, dependency audit, full-history secret scanning, image builds, and Trivy high/critical gates. Repository scripts redact candidate secret values and report only locations/categories. A real finding requires immediate credential rotation and Git-history remediation, not only latest-file deletion.

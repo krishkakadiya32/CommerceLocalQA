@@ -7,10 +7,14 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.production.example
 packages/db/generated/
 playwright-report/
 test-results/
 .vitest-dump/
 *.log
+backups/
+storage-data/
+playwright/.cache/
 .DS_Store
 Thumbs.db

@@ -4,7 +4,7 @@ AccessPulse is a web-first, multi-tenant SaaS foundation for continuously monito
 
 > **Important:** Automated testing catches only a subset of accessibility problems. AccessPulse is not a compliance certificate and does not prove ADA, EAA, or WCAG compliance. A complete assessment requires knowledgeable human evaluation.
 
-This repository implements M0 through M8, including secure orchestration, bounded same-origin Playwright/axe crawling, dashboards/manual review, private evidence storage, and Organization-scoped Stripe subscription entitlements.
+This repository implements M0 through M9, including secure orchestration, bounded same-origin Playwright/axe crawling, dashboards/manual review, private evidence storage, Organization-scoped Stripe entitlements, and provider-neutral production/release hardening. Repository completion is not a public production launch.
 
 ## Prerequisites
 
@@ -58,6 +58,17 @@ pnpm test
 pnpm build
 pnpm db:validate
 docker compose config
+```
+
+M9 release gates additionally run:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm security:secrets
+pnpm security:dependencies
+pnpm docker:production:config
+pnpm backup:restore-drill
+git diff --check
 ```
 
 Run all services during development with `pnpm dev`, or one at a time with `pnpm dev:web`, `pnpm dev:api`, and `pnpm dev:worker`.
@@ -157,6 +168,25 @@ Scans are consumed when first accepted/queued and use a UTC calendar-month allow
 - `pnpm db:migrate:deploy` — apply checked-in migrations in CI/release environments.
 
 The default `.env.example` credentials are local-only placeholders. Never reuse them outside local development and never commit `.env`.
+
+## Production release
+
+Production images are defined in `docker/api.Dockerfile`, `docker/web.Dockerfile`, and `docker/worker.Dockerfile`. Validate the topology without using example values as real credentials:
+
+```bash
+docker compose --env-file .env.production.example -f docker-compose.production.yml config
+docker build -f docker/api.Dockerfile -t accesspulse-api:local .
+docker build --build-arg NEXT_PUBLIC_API_URL=https://api.example.invalid -f docker/web.Dockerfile -t accesspulse-web:local .
+docker build -f docker/worker.Dockerfile -t accesspulse-worker:local .
+```
+
+For a release, inject secrets from a secret manager, take and verify a backup, run the API Dockerfile's `migrate` target once with `prisma migrate deploy`, roll out API/worker/web immutable digests, then require readiness and controlled smoke tests. Never run development migrations or reset production data. See the runbooks in `docs/runbooks/` and `docs/production-checklist.md`.
+
+Production configuration requires HTTPS public/Stripe return origins, a 32+ character `SESSION_SECRET`, Redis-backed limits, non-local private S3 credentials, Stripe secrets and mapped Prices, and an exact proxy-hop count. The secret HMACs limiter identities; authentication remains an opaque revocable database session. API readiness checks PostgreSQL, Redis, and the private bucket. Worker health reflects a fresh BullMQ-ready heartbeat file.
+
+The web CSP forbids third-party scripts and `unsafe-eval`; current Next.js hydration requires `unsafe-inline` for generated script/style markup. A nonce-based CSP is a documented follow-up. Scanner workers additionally require infrastructure egress denial and Chromium-compatible seccomp/resource isolation; application SSRF checks alone are not sufficient.
+
+Use only Stripe test mode in automated acceptance. Live Products/Prices, webhook signing, Portal/tax decisions, domain/TLS, managed data services, egress firewall, secret manager, monitoring/alerts, legal policies, and a cloud restore drill remain external launch prerequisites.
 
 ## Repository map
 

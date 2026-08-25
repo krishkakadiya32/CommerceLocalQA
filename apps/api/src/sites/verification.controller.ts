@@ -7,6 +7,7 @@ import {
   type AccessPulseRequest,
 } from '../common/request-context.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { DistributedRateLimit } from '../common/distributed-rate-limit.decorator.js';
 import { RequireOrganizationRoles } from '../organizations/organization-roles.decorator.js';
 import { VerificationService } from './verification.service.js';
 
@@ -24,6 +25,7 @@ export class VerificationController {
   }
 
   @Post()
+  @DistributedRateLimit({ limit: 10, windowMs: 60_000, scope: 'tenant' })
   @RequireOrganizationRoles('owner', 'admin')
   requestChallenge(
     @Req() request: AccessPulseRequest,
@@ -38,6 +40,7 @@ export class VerificationController {
   }
 
   @Post('check')
+  @DistributedRateLimit({ limit: 10, windowMs: 60_000, scope: 'tenant' })
   @RequireOrganizationRoles('owner', 'admin')
   check(
     @Req() request: AccessPulseRequest,

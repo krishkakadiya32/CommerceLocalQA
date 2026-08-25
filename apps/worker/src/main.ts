@@ -1,5 +1,6 @@
 import { createDatabaseClient } from '@accesspulse/db';
 import { SCAN_QUEUE_NAME, SCAN_QUEUE_POLICY, scanJobSchema } from '@accesspulse/shared';
+import { rm, writeFile } from 'node:fs/promises';
 import { Worker } from 'bullmq';
 import { S3ArtifactStorage } from '@accesspulse/storage';
 
@@ -63,10 +64,45 @@ function bootstrap(): void {
     },
   );
 
+  const markReady = async (): Promise<void> => {
+    await writeFile(environment.WORKER_READINESS_FILE, new Date().toISOString(), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  };
+  worker.once('ready', () => void markReady().catch(() => undefined));
+  worker.on('error', () => {
+    console.error(JSON.stringify({ event: 'worker_error', failureCategory: 'QUEUE_CONNECTION' }));
+  });
+  const readinessTimer = setInterval(() => void markReady().catch(() => undefined), 10_000);
+  readinessTimer.unref();
+
+  let shuttingDown = false;
   const shutdown = async (): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     clearInterval(retentionTimer);
-    await worker.close();
-    await database.$disconnect();
+    clearInterval(readinessTimer);
+    await rm(environment.WORKER_READINESS_FILE, { force: true }).catch(() => undefined);
+    const graceful = (async () => {
+      await worker.close();
+      await database.$disconnect();
+    })();
+    const timeout = new Promise<never>((_, reject) => {
+      setTimeout(
+        () => reject(new Error('WORKER_SHUTDOWN_TIMEOUT')),
+        environment.WORKER_SHUTDOWN_TIMEOUT_MS,
+      ).unref();
+    });
+    try {
+      await Promise.race([graceful, timeout]);
+      console.info(JSON.stringify({ event: 'worker_stopped' }));
+    } catch {
+      console.error(
+        JSON.stringify({ event: 'worker_shutdown_failed', failureCategory: 'SHUTDOWN_TIMEOUT' }),
+      );
+      process.exitCode = 1;
+    }
   };
 
   process.once('SIGINT', () => void shutdown());

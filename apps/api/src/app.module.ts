@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
@@ -29,6 +28,7 @@ import { TenantAuthorizationGuard } from './organizations/tenant-authorization.g
 import { EntitlementsService } from './scans/entitlements.service.js';
 import { ScanDestinationService } from './scans/scan-destination.service.js';
 import { ScanQueueService } from './scans/scan-queue.service.js';
+import { ScanQueueReconciler } from './scans/scan-queue-reconciler.service.js';
 import { ScansController } from './scans/scans.controller.js';
 import { ScansService } from './scans/scans.service.js';
 import { SitesController } from './sites/sites.controller.js';
@@ -45,11 +45,15 @@ import { BillingController } from './billing/billing.controller.js';
 import { BillingService } from './billing/billing.service.js';
 import { BILLING_PROVIDER } from './billing/billing-provider.js';
 import { createStripeBillingProvider } from './billing/stripe-billing.provider.js';
+import { DistributedRateLimitGuard } from './common/distributed-rate-limit.guard.js';
+import { RedisService } from './common/redis.service.js';
+import { ReadinessController } from './readiness.controller.js';
 
 @Module({
-  imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }])],
+  imports: [],
   controllers: [
     HealthController,
+    ReadinessController,
     AuthController,
     OrganizationsController,
     MembershipsController,
@@ -70,6 +74,7 @@ import { createStripeBillingProvider } from './billing/stripe-billing.provider.j
       useFactory: () => appEnvironmentSchema.parse(process.env),
     },
     DatabaseService,
+    RedisService,
     PasswordHasherService,
     SessionService,
     AuthService,
@@ -82,6 +87,7 @@ import { createStripeBillingProvider } from './billing/stripe-billing.provider.j
     EntitlementsService,
     ScanDestinationService,
     ScanQueueService,
+    ScanQueueReconciler,
     ScansService,
     IssuesService,
     DashboardsService,
@@ -100,10 +106,10 @@ import { createStripeBillingProvider } from './billing/stripe-billing.provider.j
       useFactory: createStripeBillingProvider,
     },
     { provide: SAFE_PUBLIC_HTTP_CLIENT, useFactory: () => new SafePublicHttpClient() },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
     { provide: APP_GUARD, useClass: SessionAuthGuard },
     { provide: APP_GUARD, useClass: TenantAuthorizationGuard },
+    { provide: APP_GUARD, useClass: DistributedRateLimitGuard },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
   ],
 })

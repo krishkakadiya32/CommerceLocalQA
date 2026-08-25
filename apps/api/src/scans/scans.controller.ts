@@ -14,6 +14,7 @@ import {
   type AccessPulseRequest,
 } from '../common/request-context.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { DistributedRateLimit } from '../common/distributed-rate-limit.decorator.js';
 import { RequireOrganizationRoles } from '../organizations/organization-roles.decorator.js';
 import { ScansService } from './scans.service.js';
 
@@ -22,6 +23,7 @@ export class ScansController {
   constructor(private readonly scans: ScansService) {}
 
   @Post('sites/:siteId/scans')
+  @DistributedRateLimit({ limit: 10, windowMs: 60_000, scope: 'tenant' })
   @HttpCode(202)
   @RequireOrganizationRoles('owner', 'admin')
   request(

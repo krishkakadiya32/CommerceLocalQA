@@ -1,8 +1,8 @@
 import { billingCheckoutSchema, type BillingCheckoutInput } from '@accesspulse/shared';
 import { Body, Controller, Get, Headers, HttpCode, Post, Req } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
 
 import { ExternalWebhook } from '../common/external-webhook.decorator.js';
+import { DistributedRateLimit } from '../common/distributed-rate-limit.decorator.js';
 import {
   requireAuthContext,
   requireTenantContext,
@@ -23,6 +23,7 @@ export class BillingController {
   }
 
   @Post('checkout')
+  @DistributedRateLimit({ limit: 10, windowMs: 60_000, scope: 'tenant' })
   @RequireOrganizationRoles('owner', 'admin')
   checkout(
     @Req() request: AccessPulseRequest,
@@ -37,6 +38,7 @@ export class BillingController {
   }
 
   @Post('portal')
+  @DistributedRateLimit({ limit: 10, windowMs: 60_000, scope: 'tenant' })
   @RequireOrganizationRoles('owner', 'admin')
   portal(@Req() request: AccessPulseRequest) {
     return this.billing.portal(
@@ -48,7 +50,7 @@ export class BillingController {
 
   @Post('webhooks/stripe')
   @ExternalWebhook()
-  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @DistributedRateLimit({ limit: 120, windowMs: 60_000, scope: 'ip' })
   @HttpCode(200)
   webhook(@Req() request: AccessPulseRequest, @Headers('stripe-signature') signature?: string) {
     return this.billing.webhook(request.rawBody, signature);
