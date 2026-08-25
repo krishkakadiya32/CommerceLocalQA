@@ -8,6 +8,7 @@ export default [
       '**/dist/**',
       '**/coverage/**',
       '**/generated/**',
+      '**/.codex-temp/**',
     ],
   },
   ...baseConfig,

@@ -11,5 +11,7 @@ playwright-report
 test-results
 .vitest-dump
 .pnpm-store
+.codex-temp
 *.log
 docs
+docker

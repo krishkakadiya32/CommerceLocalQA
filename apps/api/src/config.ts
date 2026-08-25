@@ -73,9 +73,21 @@ export const appEnvironmentSchema = z
         'S3_ACCESS_KEY_ID',
         'must not use the local default',
       ],
-      [environment.S3_BUCKET === 'accesspulse-local', 'S3_BUCKET', 'must not use the local default'],
-      [environment.DATABASE_URL.includes('accesspulse_local_only'), 'DATABASE_URL', 'must not use the local password'],
-      [new URL(environment.REDIS_URL).password.length === 0, 'REDIS_URL', 'must include authentication'],
+      [
+        environment.S3_BUCKET === 'accesspulse-local',
+        'S3_BUCKET',
+        'must not use the local default',
+      ],
+      [
+        environment.DATABASE_URL.includes('accesspulse_local_only'),
+        'DATABASE_URL',
+        'must not use the local password',
+      ],
+      [
+        new URL(environment.REDIS_URL).password.length === 0,
+        'REDIS_URL',
+        'must include authentication',
+      ],
       [environment.STRIPE_SECRET_KEY.length === 0, 'STRIPE_SECRET_KEY', 'is required'],
       [environment.STRIPE_WEBHOOK_SECRET.length === 0, 'STRIPE_WEBHOOK_SECRET', 'is required'],
       [environment.STRIPE_PRICE_STARTER.length === 0, 'STRIPE_PRICE_STARTER', 'is required'],
@@ -86,10 +98,18 @@ export const appEnvironmentSchema = z
       if (invalid) context.addIssue({ code: 'custom', path: [path], message });
     }
     if (!/^sk_(test|live)_/.test(environment.STRIPE_SECRET_KEY)) {
-      context.addIssue({ code: 'custom', path: ['STRIPE_SECRET_KEY'], message: 'has an invalid key mode' });
+      context.addIssue({
+        code: 'custom',
+        path: ['STRIPE_SECRET_KEY'],
+        message: 'has an invalid key mode',
+      });
     }
     if (!environment.STRIPE_WEBHOOK_SECRET.startsWith('whsec_')) {
-      context.addIssue({ code: 'custom', path: ['STRIPE_WEBHOOK_SECRET'], message: 'has an invalid format' });
+      context.addIssue({
+        code: 'custom',
+        path: ['STRIPE_WEBHOOK_SECRET'],
+        message: 'has an invalid format',
+      });
     }
     for (const [path, value] of [
       ['WEB_ORIGIN', environment.WEB_ORIGIN],

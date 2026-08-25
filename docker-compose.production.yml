@@ -119,7 +119,7 @@ services:
     tmpfs: ['/tmp:rw,nosuid,size=512m']
     shm_size: 1gb
     cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
+    cap_add: [SYS_ADMIN]
     restart: unless-stopped
 
   web:

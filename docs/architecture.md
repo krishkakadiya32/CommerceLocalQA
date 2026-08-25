@@ -122,7 +122,7 @@ Only `active` and `trialing` paid subscriptions receive paid limits. `past_due`,
 
 ## Production hardening (M9)
 
-Web, API, and worker ship as separate multi-stage, non-root images. API and worker runtime filesystems are read-only apart from bounded temporary storage; the worker installs only Chromium and runs as the unprivileged `node` user with explicit resource and seccomp/egress guidance. Migrations use a separate release target and `prisma migrate deploy` before application rollout.
+Web, API, and worker ship as separate multi-stage, non-root images. API and worker runtime filesystems are read-only apart from bounded temporary storage; the worker installs only Chromium, launches the full Chromium channel with its Linux sandbox enabled, and runs as the unprivileged `node` user. The local production-like profile uses the root-owned SUID helper and the single namespace capability required by Docker Desktop. Production Linux should prefer unprivileged user namespaces and a Chromium-compatible seccomp profile, verified by an actual browser launch, rather than retaining that capability. Migrations use a separate release target and `prisma migrate deploy` before application rollout.
 
 Abuse-sensitive routes use a Redis-backed fixed-window limiter after authentication/tenant resolution where applicable. Rate-limit identities are HMACed and shared across API replicas; Redis failure closes only protected mutations rather than silently reverting to process-local state. Trusted-proxy hops and the single credentialed web origin are explicit configuration.
 

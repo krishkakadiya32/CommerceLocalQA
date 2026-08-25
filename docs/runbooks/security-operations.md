@@ -2,7 +2,7 @@
 
 ## Worker isolation and egress
 
-- Run the worker as its non-root `node` user, never privileged, with all capabilities dropped, `no-new-privileges`, read-only root, bounded tmpfs/shm, CPU/memory/PID ceilings, and a Chromium-compatible seccomp policy permitting only required user-namespace syscalls. The image installs only Playwright Chromium and its runtime dependencies.
+- Run the worker as its non-root `node` user and never as a privileged container. Keep the root filesystem read-only and bound tmpfs, shm, CPU, memory, and PID usage. The image installs full Playwright Chromium, configures its root-owned SUID helper, and the scanner sets `chromiumSandbox: true`; release validation must perform a real launch and confirm that `--no-sandbox` is absent. The checked-in Docker Desktop profile drops all capabilities and adds only `SYS_ADMIN` because that runtime otherwise denies namespace creation. On production Linux, prefer rootless/unprivileged user namespaces with a Chromium-compatible seccomp profile, remove `SYS_ADMIN`, and enable `no-new-privileges` only after the sandbox launch probe succeeds—`no-new-privileges` disables the SUID fallback.
 - Deny unspecified, loopback, RFC1918, CGNAT, link-local, multicast, reserved/documentation, IPv6 local/private, metadata, and control-plane destinations at the firewall. Permit public TCP 80/443 only after DNS policy; separately allow application DB/Redis/S3 control traffic.
 - Because browser and application code currently share a worker network namespace, application interception remains important. A dedicated filtered browser-egress proxy or separate network namespace is recommended before high-risk scale.
 
