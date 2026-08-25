@@ -31,4 +31,11 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('<code>{occurrence.htmlSnippet}</code>');
     expect(source).toContain('safeHttpUrl');
   });
+
+  it('requests temporary screenshot access and keeps destructive erasure explicit', () => {
+    expect(source).toContain('/access`');
+    expect(source).toContain('Open screenshot evidence for');
+    expect(source).toContain('ERASE ORGANIZATION');
+    expect(source).not.toContain('objectKey');
+  });
 });

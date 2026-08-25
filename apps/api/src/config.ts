@@ -15,6 +15,24 @@ export const appEnvironmentSchema = z.object({
     .max(24 * 30)
     .default(24 * 7),
   WEB_ORIGIN: z.url().default('http://localhost:3000'),
+  S3_ENDPOINT: z.url().optional().default('http://localhost:9000'),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z.string().min(3).max(63).default('accesspulse-local'),
+  S3_ACCESS_KEY_ID: z.string().min(1).default('accesspulse_minio_local'),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).default('accesspulse_minio_local_only'),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  ARTIFACT_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(600).default(300),
+  ARTIFACT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  ARTIFACT_MAX_BYTES: z.coerce.number().int().min(1_024).max(5_000_000).default(1_500_000),
+  ARTIFACT_ORG_QUOTA_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1_000_000)
+    .max(100_000_000_000)
+    .default(500 * 1_024 * 1_024),
 });
 
 export type AppEnvironment = z.infer<typeof appEnvironmentSchema>;

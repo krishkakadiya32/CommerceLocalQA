@@ -21,6 +21,7 @@ import {
 } from './single-page-scanner.js';
 import { BoundedCrawler, type CrawlResult } from './bounded-crawler.js';
 import { canMarkIssueFixed, lifecycleWhenSeen } from './issue-lifecycle.js';
+import type { ArtifactWriter } from './artifact-writer.js';
 
 export interface WorkerDestinationValidator {
   validate(origin: string): Promise<void>;
@@ -49,6 +50,7 @@ export class ScanProcessor {
     private readonly leaseMs = 60_000,
     private readonly logger: SafeWorkerLogger = jsonLogger,
     private readonly scanner: SinglePageScannerContract = new PlaywrightSinglePageScanner(),
+    private readonly artifacts?: ArtifactWriter,
   ) {}
 
   async process(payload: ScanJob, queueJobId: string, retryAttempt: number) {
@@ -160,14 +162,37 @@ export class ScanProcessor {
         persistedBudget,
       );
       if (leaseLost) return { scanId: payload.scanId, state: 'lease_lost' as const };
-      const completed = await this.persistSuccessfulScan(
+      const persistence = await this.persistSuccessfulScan(
         payload,
         queueJobId,
         leaseToken,
         started,
         result,
       );
-      if (!completed) return { scanId: payload.scanId, state: 'lease_lost' as const };
+      if (!persistence.completed) return { scanId: payload.scanId, state: 'lease_lost' as const };
+      if (this.artifacts) {
+        for (const screenshot of persistence.screenshots) {
+          await this.artifacts
+            .persistScreenshot({
+              organizationId: payload.organizationId,
+              siteId: payload.siteId,
+              scanId: payload.scanId,
+              scannedPageId: screenshot.scannedPageId,
+              body: screenshot.body,
+              contentType: screenshot.contentType,
+            })
+            .catch((error: unknown) => {
+              this.logger.error({
+                event: 'artifact_storage_failed',
+                scanId: payload.scanId,
+                siteId: payload.siteId,
+                organizationId: payload.organizationId,
+                state: 'scan_results_preserved',
+                failureCategory: error instanceof Error ? error.message.slice(0, 100) : 'UNKNOWN',
+              });
+            });
+        }
+      }
       this.logger.info({
         event: 'scan_completed',
         scanId: payload.scanId,
@@ -221,7 +246,14 @@ export class ScanProcessor {
     leaseToken: string,
     started: number,
     result: CrawlResult,
-  ): Promise<boolean> {
+  ): Promise<{
+    completed: boolean;
+    screenshots: Array<{
+      scannedPageId: string;
+      body: Uint8Array;
+      contentType: 'image/png';
+    }>;
+  }> {
     return this.database.$transaction(async (transaction) => {
       const owned = await transaction.scan.findFirst({
         where: {
@@ -233,8 +265,13 @@ export class ScanProcessor {
         },
         select: { id: true },
       });
-      if (!owned) return false;
+      if (!owned) return { completed: false, screenshots: [] };
       const completedAt = new Date();
+      const screenshots: Array<{
+        scannedPageId: string;
+        body: Uint8Array;
+        contentType: 'image/png';
+      }> = [];
       const successfullyScannedRoutes = new Set<string>();
       let issueCount = 0;
       let newIssues = 0;
@@ -285,6 +322,9 @@ export class ScanProcessor {
             completedAt,
           },
         });
+        if (pageResult.screenshot) {
+          screenshots.push({ scannedPageId: page.id, ...pageResult.screenshot });
+        }
         for (const finding of pageResult.findings) {
           issueCount += 1;
           const existing = await transaction.accessibilityIssue.findUnique({
@@ -436,7 +476,7 @@ export class ScanProcessor {
           correlationId: `worker-${queueJobId}`,
         },
       });
-      return true;
+      return { completed: true, screenshots };
     });
   }
 

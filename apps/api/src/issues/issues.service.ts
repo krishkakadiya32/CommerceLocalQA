@@ -100,7 +100,24 @@ export class IssuesService {
             evidenceHash: true,
             axeTarget: true,
             createdAt: true,
-            scannedPage: { select: { finalUrl: true, normalizedRoute: true } },
+            scannedPage: {
+              select: {
+                finalUrl: true,
+                normalizedRoute: true,
+                artifacts: {
+                  where: { status: 'available', deletedAt: null },
+                  take: 1,
+                  select: {
+                    id: true,
+                    artifactType: true,
+                    contentType: true,
+                    byteSize: true,
+                    createdAt: true,
+                    retentionUntil: true,
+                  },
+                },
+              },
+            },
             scan: {
               select: {
                 status: true,

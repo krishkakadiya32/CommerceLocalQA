@@ -181,6 +181,12 @@ export const scanHistoryQuerySchema = z
 
 export const manualCheckIdParamsSchema = z.object({ manualCheckId: identifierSchema }).strict();
 
+export const artifactIdParamsSchema = z.object({ artifactId: identifierSchema }).strict();
+
+export const organizationErasureSchema = z
+  .object({ confirmation: z.literal('ERASE ORGANIZATION') })
+  .strict();
+
 export const manualCheckStatusSchema = z.enum([
   'not_started',
   'pass',
@@ -220,3 +226,4 @@ export type IssueQueryInput = z.infer<typeof issueQuerySchema>;
 export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;
 export type ScanHistoryQueryInput = z.infer<typeof scanHistoryQuerySchema>;
 export type UpdateManualCheckInput = z.infer<typeof updateManualCheckSchema>;
+export type OrganizationErasureInput = z.infer<typeof organizationErasureSchema>;

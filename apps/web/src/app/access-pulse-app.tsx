@@ -76,11 +76,13 @@ interface ScanPayload {
   pages: Array<{
     id: string;
     finalUrl: string;
+    normalizedRoute: string;
     title: string | null;
     outcome: 'completed' | 'failed';
     issueCount: number;
     failureCode: string | null;
     completedAt: string | null;
+    artifacts?: EvidenceArtifactPayload[];
     occurrences?: Array<{
       id: string;
       impact: string;
@@ -116,8 +118,21 @@ interface IssuePayload {
     summary: string;
     htmlSnippet: string;
     createdAt: string;
-    scannedPage: { finalUrl: string; normalizedRoute: string };
+    scannedPage: {
+      finalUrl: string;
+      normalizedRoute: string;
+      artifacts?: EvidenceArtifactPayload[];
+    };
   }>;
+}
+
+interface EvidenceArtifactPayload {
+  id: string;
+  artifactType: 'screenshot';
+  contentType: 'image/png';
+  byteSize: number;
+  createdAt: string;
+  retentionUntil: string;
 }
 
 interface ScanListPayload {
@@ -425,6 +440,19 @@ export function AccessPulseApp() {
     }
   }
 
+  async function openScreenshot(artifactId: string): Promise<void> {
+    setError(null);
+    try {
+      const artifact = await apiRequest<{ accessUrl: string }>(
+        `/v1/artifacts/${artifactId}/access`,
+      );
+      const opened = window.open(artifact.accessUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) throw new Error('Allow a new tab to open screenshot evidence.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Screenshot evidence is unavailable.');
+    }
+  }
+
   async function updateManualCheck(
     event: FormEvent<HTMLFormElement>,
     manualCheckId: string,
@@ -486,6 +514,27 @@ export function AccessPulseApp() {
     setSites([]);
     setSelectedSite(null);
     setScans([]);
+  }
+
+  async function eraseActiveOrganization(): Promise<void> {
+    const confirmation = window.prompt(
+      'This permanently removes the active organization’s Sites, scans, findings, reviews, and stored screenshots. Type ERASE ORGANIZATION to continue.',
+    );
+    if (confirmation !== 'ERASE ORGANIZATION') return;
+    setError(null);
+    try {
+      await apiRequest('/v1/organization-erasure', {
+        method: 'POST',
+        body: JSON.stringify({ confirmation }),
+      });
+      setSelectedSite(null);
+      setSites([]);
+      setScans([]);
+      setIssues([]);
+      await refreshSession();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Organization erasure failed.');
+    }
   }
 
   async function createSite(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -731,6 +780,15 @@ export function AccessPulseApp() {
             <strong>Assessment reminder</strong>
             <p>{PRODUCT_DISCLAIMER}</p>
           </div>
+          {activeRole === 'owner' ? (
+            <button
+              type="button"
+              className="danger-button"
+              onClick={() => void eraseActiveOrganization()}
+            >
+              Erase active organization data
+            </button>
+          ) : null}
         </aside>
         <section
           id="workspace-content"
@@ -1127,6 +1185,15 @@ export function AccessPulseApp() {
                               <span>
                                 {page.outcome}; {page.issueCount} automated findings
                               </span>
+                              {page.artifacts?.[0] ? (
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() => void openScreenshot(page.artifacts![0]!.id)}
+                                >
+                                  Open screenshot evidence for {page.normalizedRoute}
+                                </button>
+                              ) : null}
                             </li>
                           ))}
                         </ul>
@@ -1391,6 +1458,18 @@ export function AccessPulseApp() {
                               <small>
                                 Stable locator: <code>{occurrence.stableLocator}</code>
                               </small>
+                              {occurrence.scannedPage.artifacts?.[0] ? (
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() =>
+                                    void openScreenshot(occurrence.scannedPage.artifacts![0]!.id)
+                                  }
+                                >
+                                  Open screenshot evidence for{' '}
+                                  {occurrence.scannedPage.normalizedRoute}
+                                </button>
+                              ) : null}
                             </li>
                           ))}
                         </ul>

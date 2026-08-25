@@ -88,6 +88,17 @@ enum SubscriptionStatus {
   incomplete
 }
 
+enum ArtifactType {
+  screenshot
+}
+
+enum ArtifactStatus {
+  pending
+  available
+  delete_failed
+  deleted
+}
+
 model User {
   id             String       @id @default(cuid())
   email          String       @unique
@@ -108,6 +119,8 @@ model Organization {
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   archivedAt    DateTime?
+  erasureRequestedAt DateTime?
+  erasedAt      DateTime?
   memberships   Membership[]
   sites         Site[]
   verifications SiteVerification[]
@@ -118,6 +131,7 @@ model Organization {
   manualChecks  ManualCheck[]
   subscriptions Subscription[]
   auditLogs     AuditLog[]
+  artifacts     EvidenceArtifact[]
   activeSessions Session[]         @relation("ActiveOrganization")
 
   @@index([archivedAt])
@@ -174,6 +188,7 @@ model Site {
   issues            AccessibilityIssue[]
   occurrences       IssueOccurrence[]
   manualChecks      ManualCheck[]
+  artifacts         EvidenceArtifact[]
 
   @@unique([organizationId, normalizedOrigin])
   @@unique([id, organizationId])
@@ -242,6 +257,7 @@ model Scan {
   occurrences      IssueOccurrence[]
   firstSeenIssues  AccessibilityIssue[] @relation("IssueFirstSeen")
   lastSeenIssues   AccessibilityIssue[] @relation("IssueLastSeen")
+  artifacts        EvidenceArtifact[]
 
   @@unique([id, organizationId])
   @@unique([id, siteId, organizationId])
@@ -278,6 +294,7 @@ model ScannedPage {
   site           Site              @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
   scan           Scan              @relation(fields: [scanId, siteId, organizationId], references: [id, siteId, organizationId], onDelete: Cascade)
   occurrences    IssueOccurrence[]
+  artifacts      EvidenceArtifact[]
 
   @@unique([scanId, normalizedRoute])
   @@unique([id, scanId, siteId, organizationId])
@@ -348,6 +365,38 @@ model IssueOccurrence {
   @@unique([scanId, scannedPageId, issueId])
   @@index([organizationId, siteId, issueId, createdAt])
   @@index([scanId, scannedPageId, createdAt])
+}
+
+model EvidenceArtifact {
+  id             String         @id @default(cuid())
+  organizationId String
+  siteId         String
+  scanId         String
+  scannedPageId  String
+  artifactType   ArtifactType
+  status         ArtifactStatus @default(pending)
+  storageProvider String        @default("s3")
+  storageAlias   String         @default("evidence")
+  objectKey      String         @unique
+  contentType    String
+  byteSize       Int
+  checksumSha256 String
+  retentionUntil DateTime
+  deletionAttemptedAt DateTime?
+  deletedAt      DateTime?
+  failureCode    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site           Site           @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  scan           Scan           @relation(fields: [scanId, siteId, organizationId], references: [id, siteId, organizationId], onDelete: Cascade)
+  scannedPage    ScannedPage    @relation(fields: [scannedPageId, scanId, siteId, organizationId], references: [id, scanId, siteId, organizationId], onDelete: Cascade)
+
+  @@unique([scannedPageId, artifactType])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, retentionUntil, status])
+  @@index([scanId, scannedPageId])
+  @@index([status, retentionUntil])
 }
 
 model ManualCheck {

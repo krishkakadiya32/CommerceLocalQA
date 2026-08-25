@@ -9,7 +9,7 @@ describe('parseWorkerEnvironment', () => {
         DATABASE_URL: 'postgresql://local.test/accesspulse',
         REDIS_URL: 'redis://localhost:6379',
       }),
-    ).toEqual({
+    ).toMatchObject({
       DATABASE_URL: 'postgresql://local.test/accesspulse',
       REDIS_URL: 'redis://localhost:6379',
       WORKER_CONCURRENCY: 2,

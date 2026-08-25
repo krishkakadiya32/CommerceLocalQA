@@ -36,6 +36,11 @@ import { SitesService } from './sites/sites.service.js';
 import { VerificationController } from './sites/verification.controller.js';
 import { SAFE_PUBLIC_HTTP_CLIENT, VerificationService } from './sites/verification.service.js';
 import { SafePublicHttpClient } from '@accesspulse/shared/network-security';
+import { ArtifactsController } from './artifacts/artifacts.controller.js';
+import { ArtifactsService } from './artifacts/artifacts.service.js';
+import { ARTIFACT_STORAGE, createArtifactStorage } from './artifacts/artifact-storage.provider.js';
+import { OrganizationErasureController } from './organizations/organization-erasure.controller.js';
+import { OrganizationErasureService } from './organizations/organization-erasure.service.js';
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }])],
@@ -51,6 +56,8 @@ import { SafePublicHttpClient } from '@accesspulse/shared/network-security';
     IssuesController,
     DashboardsController,
     ManualChecksController,
+    ArtifactsController,
+    OrganizationErasureController,
   ],
   providers: [
     {
@@ -74,6 +81,13 @@ import { SafePublicHttpClient } from '@accesspulse/shared/network-security';
     IssuesService,
     DashboardsService,
     ManualChecksService,
+    ArtifactsService,
+    OrganizationErasureService,
+    {
+      provide: ARTIFACT_STORAGE,
+      inject: [APP_ENVIRONMENT],
+      useFactory: createArtifactStorage,
+    },
     { provide: SAFE_PUBLIC_HTTP_CLIENT, useFactory: () => new SafePublicHttpClient() },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfOriginGuard },

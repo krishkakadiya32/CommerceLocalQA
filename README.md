@@ -4,7 +4,7 @@ AccessPulse is a web-first, multi-tenant SaaS foundation for continuously monito
 
 > **Important:** Automated testing catches only a subset of accessibility problems. AccessPulse is not a compliance certificate and does not prove ADA, EAA, or WCAG compliance. A complete assessment requires knowledgeable human evaluation.
 
-This repository implements M0 through M5, including secure orchestration, bounded same-origin Playwright/axe crawling, and conservative automated issue lifecycle management.
+This repository implements M0 through M7, including secure orchestration, bounded same-origin Playwright/axe crawling, dashboards/manual review, and privacy-conscious private evidence storage.
 
 ## Prerequisites
 
@@ -32,13 +32,15 @@ On PowerShell, replace the first command with:
 Copy-Item .env.example .env
 ```
 
-Open the web app at <http://localhost:3000>. The API liveness endpoint is <http://localhost:4000/health/live>. The worker consumes the versioned identifier-only job contract and crawls only bounded eligible pages on the verified origin.
+Open the web app at <http://localhost:3000>. The API liveness endpoint is <http://localhost:4000/health/live>. MinIO's development console is <http://localhost:9001>; its credentials in `.env.example` are local-only. `minio-init` creates `accesspulse-local` reproducibly and explicitly disables anonymous access.
 
 Create an account in the web app, then create or select an organization. Passwords use versioned scrypt hashing. Authentication uses opaque, revocable database sessions whose raw tokens are kept only in HTTP-only SameSite cookies. State-changing browser requests require the configured `WEB_ORIGIN`.
 
 Add a Site from the authenticated workspace. AccessPulse stores its canonical HTTP/HTTPS origin, rejects local/private destinations, and can issue a one-time-disclosed meta-tag challenge. Add the displayed tag to the public home page and use **Check verification**. Verification fetches only bounded HTML through the shared SSRF-safe, redirect-validating, DNS-pinned network layer.
 
 Once a Site is verified, **Run scan** creates an idempotent job. The worker validates identifiers, budgets, tenant relationships, leases, and every browser destination, then uses isolated Chromium and axe-core across a bounded same-origin crawl. It extracts links without clicking and never submits forms or uses customer credentials.
+
+For each successfully scanned public page, the worker may store one fixed-viewport PNG screenshot in the private S3-compatible bucket. Screenshot storage is optional: failures do not discard axe findings. The UI requests a new tenant-authorized five-minute URL whenever evidence is opened; no public or permanent artifact URL exists.
 
 Stop applications with `Ctrl+C`, then stop local infrastructure with:
 
@@ -122,6 +124,18 @@ M5 crawls same-origin links with the persisted page/depth/concurrency/runtime bu
 
 The M6 UI separates axe-generated automated findings from human checklist results. Ignoring is a workflow state, not a fix. Counts and trends are AccessPulse workflow information—not a legal or standards-compliance score.
 
+## M7 private evidence API
+
+- `GET /v1/artifacts/:artifactId/access` — tenant-scoped safe metadata and a short-lived object-specific GET URL.
+- `DELETE /v1/artifacts/:artifactId` — owner/admin-only idempotent evidence deletion.
+- `POST /v1/organization-erasure` — owner-only active-organization erasure requiring `{ "confirmation": "ERASE ORGANIZATION" }`; blocked while scans are active.
+
+The worker accepts only server-generated PNG screenshots up to 1.5 MiB, one per page and 25 per scan. The default retained organization quota is 500 MiB and retention is 30 days. An hourly idempotent cleanup deletes expired database-owned objects. Provider lifecycle rules should mirror or exceed application retention as defense in depth.
+
+The storage adapter supports S3, R2, MinIO, and compatible endpoints through `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, credentials, and path-style configuration. Production buckets must remain private with least-privilege identities, encryption, ACLs disabled where supported, and network/provider logs configured not to retain presigned query strings. Public screenshots may still contain information visible to any visitor; these privacy controls do not by themselves guarantee regulatory compliance.
+
+After `pnpm build` and `pnpm docker:up`, run the real M7 acceptance flow with the production web app listening on port 3000. On Bash use `RUN_M7_FULL_E2E=true pnpm exec vitest run apps/e2e/src/m7.full-flow.integration.test.ts`; on PowerShell set `$env:RUN_M7_FULL_E2E='true'` before the Vitest command. It uses real Redis/BullMQ, Chromium, axe-core, PostgreSQL, and the private local MinIO bucket; its local fixture network allowance is dependency-injected only in the test.
+
 ## Database commands
 
 - `pnpm db:generate` — regenerate the Prisma client.
@@ -136,8 +150,10 @@ The default `.env.example` credentials are local-only placeholders. Never reuse 
 - `apps/web` — Next.js UI.
 - `apps/api` — NestJS API.
 - `apps/worker` — BullMQ worker and bounded same-origin Playwright/axe crawler.
+- `apps/e2e` — explicitly gated real-infrastructure milestone acceptance tests.
 - `packages/db` — Prisma schema/client factory.
 - `packages/shared` — shared schemas, queue contracts, constants, and errors.
+- `packages/storage` — private S3-compatible artifact adapter, opaque keys, bounds, and integrity helpers.
 - `packages/config` — shared strict TypeScript and ESLint configuration.
 - `docs` — architecture, security model, data model, and testable MVP milestones.
 

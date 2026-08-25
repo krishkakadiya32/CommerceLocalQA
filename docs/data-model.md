@@ -17,6 +17,7 @@ Every tenant-owned row belongs to an `Organization` directly or through a mandat
 - `AccessibilityIssue`: durable site-owned identity and lifecycle state (`open`, `fixed`, `regressed`, `ignored`, `needs_manual_review`) with first/last seen scans.
 - `IssueOccurrence`: evidence that an issue appeared on a scanned page in a scan; includes bounded impact, locator, summary, evidence hash, and optional artifact key.
 - `ManualCheck`: organization/site-owned, versioned human-checklist result with category, controlled status, guidance, optional reviewer, bounded plain-text notes, and review time.
+- `EvidenceArtifact`: immutable organization/Site/Scan/page-owned private-object metadata with opaque key, fixed type/MIME, byte size, SHA-256 checksum, availability state, retention deadline, and deletion timestamps.
 - `Subscription`: organization-owned Stripe customer/subscription references, plan, status, period, and entitlement snapshot.
 - `AuditLog`: organization-owned actor/action/target record with safe structured metadata and timestamp.
 
@@ -27,6 +28,7 @@ User ──< Session
   └──< Membership >── Organization
                               ├──< Site ──< SiteVerification
                               │      ├──< Scan ──< ScannedPage ──< IssueOccurrence
+                              │      │                    └──< EvidenceArtifact
                               │      ├──< AccessibilityIssue ────────^
                               │      └──< ManualCheck
                               ├──< Subscription
@@ -87,3 +89,7 @@ M5 adds immutable scanner, fingerprint, and crawl-scope versions to `Scan`; cove
 The M5 terminal success states are `completed` for complete coverage and `partial` for useful but incomplete results. A partial scan retains page findings but cannot supply absence evidence. Occurrence uniqueness remains `(scanId, scannedPageId, issueId)`. Finalization checks the active lease and performs pages, occurrences, lifecycle reconciliation, counters, and terminal state in one transaction, so duplicate delivery cannot repeat transitions.
 
 M6 adds immutable per-scan `newIssues`, `fixedIssues`, and `regressedIssues` summary counters. Manual checks carry `checklistVersion` and `category`; `(siteId, checklistVersion, key)` remains unique, making repeated initialization idempotent and future checklist revisions explicit. Reviewer identity uses the existing assignee relation, and non-reviewed state clears reviewer, review timestamp, and note.
+
+M7 adds `EvidenceArtifact` with direct composite-safe tenant relationships to Organization, Site, Scan, and ScannedPage. `(scannedPageId, artifactType)` limits a page to one screenshot, while unique opaque `objectKey` prevents aliasing. `status` moves through `pending`, `available`, `delete_failed`, and `deleted`; only available, unexpired rows may be signed. Retention indexes support bounded cleanup claims, and organization/scan indexes support quota and detail queries.
+
+Organizations gain `erasureRequestedAt` and `erasedAt`. Successful erasure deletes Sites and their tenant children, subscriptions, memberships, and storage objects, nulls active session pointers, and retains a renamed inaccessible Organization plus minimal requested/completed AuditLog tombstones. This is an application workflow, not a representation of regulatory compliance.

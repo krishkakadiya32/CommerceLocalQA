@@ -54,6 +54,8 @@ Tests: component/accessibility tests, tenant-aware server actions/API calls, emp
 
 ## M7 — Evidence storage, retention, and privacy
 
+Status: implemented. Private S3-compatible storage uses opaque keys and bounded PNG screenshots, tenant-authorized short-lived GET URLs, server-side quotas, retention cleanup, explicit deletion, query redaction, and an owner-confirmed organization erasure workflow. Optional artifact failure never invalidates axe findings.
+
 Integrate S3-compatible artifacts using opaque keys and authorized short-lived URLs. Add quotas, deletion, retention, query redaction, and organization erasure workflow.
 
 Tests: cross-tenant artifact denial, content/size bounds, expiry, retention, and deletion.

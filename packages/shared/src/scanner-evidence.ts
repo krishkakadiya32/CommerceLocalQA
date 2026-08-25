@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+import { isSensitiveQueryParameter } from './privacy.js';
+
 export const FINGERPRINT_VERSION = 1 as const;
 export const MAX_EVIDENCE_SNIPPET_LENGTH = 1_000;
 export const MAX_EVIDENCE_SUMMARY_LENGTH = 1_000;
@@ -100,14 +102,11 @@ export function normalizePageRoute(input: string): string {
   return `${url.pathname || '/'}${url.search}`;
 }
 
-const SENSITIVE_QUERY_KEY =
-  /(?:auth|token|secret|session|password|passwd|signature|credential|key)/i;
-
 export function minimizePersistedUrl(input: string): string {
   const url = new URL(input);
   url.hash = '';
   for (const key of [...url.searchParams.keys()]) {
-    if (SENSITIVE_QUERY_KEY.test(key)) url.searchParams.set(key, '[redacted]');
+    if (isSensitiveQueryParameter(key)) url.searchParams.set(key, '[redacted]');
   }
   return url.href;
 }

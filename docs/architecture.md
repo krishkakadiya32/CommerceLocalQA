@@ -6,7 +6,7 @@ AccessPulse is a multi-tenant accessibility monitoring service for customer-owne
 
 ## System shape
 
-AccessPulse is an end-to-end TypeScript pnpm monorepo with three deployable applications and three shared packages:
+AccessPulse is an end-to-end TypeScript pnpm monorepo with three deployable applications and four shared packages:
 
 - `apps/web`: Next.js user interface and browser-facing server code.
 - `apps/api`: NestJS HTTP API, authorization boundary, and scan orchestration.
@@ -14,6 +14,7 @@ AccessPulse is an end-to-end TypeScript pnpm monorepo with three deployable appl
 - `packages/db`: Prisma schema and PostgreSQL client.
 - `packages/shared`: dependency-light constants, schemas, types, and structured error contracts.
 - `packages/config`: shared TypeScript and ESLint configuration.
+- `packages/storage`: provider-neutral private artifact interface and S3-compatible adapter.
 
 PostgreSQL is the source of truth. Redis backs BullMQ. S3-compatible storage will hold bounded evidence artifacts. Stripe is the external subscription system. These integrations remain in the monorepo; no additional microservices are planned.
 
@@ -81,7 +82,7 @@ The M3 worker claim now runs one `PlaywrightSinglePageScanner` against the verif
 
 The worker consumes only the persisted M3 budget. Total lifecycle, navigation, requests, redirects, response bytes, and browser actions are bounded. It extends its database lease every third of the lease duration, capped at ten seconds. Heartbeats and terminal writes require the current lease token, and finding persistence plus completion occurs in one transaction.
 
-M4 persists one `ScannedPage`, axe-supplied issue metadata, and one minimized occurrence per deterministic page/rule/target fingerprint. It stores no page body or screenshot. Screenshots remain deferred until M7 provides tenant-safe S3-compatible storage and retention. A completed M4 scan means one page loaded and axe finished; it is not a complete accessibility assessment or compliance certificate.
+M4 persists one `ScannedPage`, axe-supplied issue metadata, and one minimized occurrence per deterministic page/rule/target fingerprint. It stores no page body. M7 adds an optional bounded screenshot without changing whether accessibility findings succeed. A completed scan means pages loaded and axe finished; it is not a complete accessibility assessment or compliance certificate.
 
 ## Same-origin crawl and issue lifecycle (M5)
 
@@ -97,9 +98,19 @@ M6 adds bounded, server-computed aggregate read models at `/v1/dashboard` and `/
 
 Manual review uses the versioned shared checklist definition. The API lazily and idempotently materializes one row per organization, Site, checklist version, and key. All roles may view and record human review; issue ignore/restore and Site/scan management remain owner/admin actions. Manual results never change automated lifecycle state and are never combined into a compliance score.
 
+## Private evidence artifacts (M7)
+
+The worker optionally captures one 1280×720 PNG viewport screenshot per successfully scanned public page after axe and link discovery. It never captures a full page, authenticates, or interacts with forms. The 1.5 MiB image ceiling is checked before persistence. Screenshot capture or storage failure is recorded as an artifact failure and never discards valid findings.
+
+`packages/storage` owns an S3-compatible adapter. Objects use two random UUID path components, private ACL-free writes, a fixed `image/png` content type, bounded bodies, and SHA-256 metadata. PostgreSQL stores the immutable tenant/Site/Scan/page relationship and opaque key; it never stores credentials or signed URLs. The API authorizes an artifact ID through the active organization before creating an object-specific five-minute GET URL.
+
+An upload first creates pending metadata inside quota checks, then uploads and marks it available. Failed uploads remove the pending row and best-effort delete the opaque key. This avoids exposing partial objects; periodic provider inventory reconciliation remains an operational defense for failures between provider success and process termination. An hourly worker task claims expired rows, deletes only database-owned keys, and tombstones metadata. Provider lifecycle rules are recommended as a second layer.
+
+The default entitlement permits one screenshot per page, 25 per scan, 1.5 MiB each, 500 MiB retained per organization, and 30-day retention. M8 may supply plan-specific values through the entitlement boundary. Organization erasure is owner-only, requires the exact confirmation phrase, blocks while scans are active, deletes database-owned objects, clears active session pointers, removes tenant application data, and retains only an inaccessible organization/audit tombstone.
+
 ## Deferred decisions
 
-- Exact S3 provider and evidence retention tiers.
+- Production S3-compatible provider and plan-specific evidence retention tiers.
 - Stripe prices and entitlement policy.
 - Production deployment platform and observability vendor.
 

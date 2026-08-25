@@ -116,6 +116,18 @@ Dashboard aggregates, scan history, issues, occurrences, and manual checks alway
 
 Scanner evidence, Site names, URLs, axe text, routes, and reviewer notes remain untrusted strings. The web UI renders evidence and notes only through React text nodes/code blocks and never `dangerouslySetInnerHTML`; external help links are limited to HTTP(S). Manual updates accept only controlled states and at most 2,000 plain-text characters. Clients cannot assign tenant, Site, reviewer, timestamps, or automated lifecycle states.
 
+### M7 artifact storage and privacy
+
+Evidence buckets are private: anonymous access and `public-read` ACLs are forbidden. Production should disable ACLs/object ownership ambiguity, enable encryption at rest and version/lifecycle governance, use a dedicated least-privilege worker/API identity, and retain independent access logs that do not include signed URLs. MinIO development initialization explicitly removes anonymous access.
+
+Only trusted worker code may create screenshot objects. Artifact type, PNG signature, MIME type, count, byte size, organization quota, retention, and opaque UUID key are server controlled. Browsers cannot upload objects or select bucket keys. PostgreSQL tenant relationships are the authority; cleanup and erasure delete only keys loaded from those scoped rows and never user-provided prefixes.
+
+Artifact access requires authentication, active membership, and a tenant-scoped available/unexpired metadata lookup. The API returns an object-specific GET URL valid for at most five minutes. Raw object keys are omitted, URLs are never persisted or audited, deleted/expired objects cannot be signed, and foreign IDs use concealed 404 responses. Owner/admin is required for explicit deletion; organization erasure is owner-only with exact confirmation and active-scan exclusion.
+
+Screenshots are privacy-sensitive even though scans cover public pages: visible public personal data can be captured. Collection is minimized to one fixed viewport PNG per successful page with 30-day default retention and remains optional to the accessibility result. These controls do not by themselves establish GDPR, CCPA, HIPAA, or other regulatory compliance.
+
+The centralized case-insensitive URL redactor replaces values for `token`, `access_token`, `auth`, `authorization`, `password`, `passwd`, `secret`, `api_key`, `apikey`, `key`, `session`, `sessionid`, `code`, `jwt`, `signature`, and `sig` in display/log contexts. Crawl identity retains meaningful parameters separately. Logs and audit metadata must never contain signed URLs, object credentials, screenshot bytes, or sensitive query values.
+
 ## Supply chain and operations
 
 Pin lockfile dependencies, run lint/typecheck/tests in CI, scan dependencies and container images, use non-root minimal runtime images, and patch Chromium promptly. Back up PostgreSQL and test restoration. Monitor SSRF denials, authorization failures, queue age, worker crashes, scan budgets, and unusual artifact volume.

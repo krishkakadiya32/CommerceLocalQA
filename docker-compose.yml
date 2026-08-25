@@ -32,6 +32,43 @@ services:
       retries: 10
     restart: unless-stopped
 
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-accesspulse_minio_local}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-accesspulse_minio_local_only}
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - accesspulse-minio:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  minio-init:
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-accesspulse_minio_local}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-accesspulse_minio_local_only}
+      S3_BUCKET: ${S3_BUCKET:-accesspulse-local}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        mc alias set local http://minio:9000 "$${S3_ACCESS_KEY_ID}" "$${S3_SECRET_ACCESS_KEY}" &&
+        mc mb --ignore-existing "local/$${S3_BUCKET}" &&
+        mc anonymous set none "local/$${S3_BUCKET}"
+    restart: 'no'
+
 volumes:
   accesspulse-postgres:
   accesspulse-redis:
+  accesspulse-minio:

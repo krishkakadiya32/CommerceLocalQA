@@ -219,6 +219,12 @@ describe('bounded Playwright single-page scanner', { timeout: 45_000 }, () => {
     const result = await scannerFor(url, launcher).scan('site-a', url, baseBudget);
     expect(result).toMatchObject({ finalUrl: url, httpStatus: 200, title: 'Accessible fixture' });
     expect(result.findings).toEqual([]);
+    expect(result.screenshot?.contentType).toBe('image/png');
+    expect(result.screenshot?.body.byteLength).toBeGreaterThan(8);
+    expect(result.screenshot?.body.byteLength).toBeLessThanOrEqual(1_500_000);
+    expect([...result.screenshot!.body.slice(0, 8)]).toEqual([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
     expect(result.requestCount).toBeGreaterThanOrEqual(1);
     expect(closed).toBe(1);
   });

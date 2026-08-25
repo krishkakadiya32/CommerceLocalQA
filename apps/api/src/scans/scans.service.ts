@@ -66,6 +66,18 @@ const scanSelection = {
       discoveryParentUrl: true,
       failureCode: true,
       completedAt: true,
+      artifacts: {
+        where: { status: 'available' as const, deletedAt: null },
+        take: 1,
+        select: {
+          id: true,
+          artifactType: true,
+          contentType: true,
+          byteSize: true,
+          createdAt: true,
+          retentionUntil: true,
+        },
+      },
     },
   },
   _count: { select: { pages: true, occurrences: true } },

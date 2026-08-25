@@ -74,6 +74,15 @@ export const MANUAL_CHECK_AUDIT_ACTIONS = {
   updated: 'manual_check.updated',
 } as const;
 
+export const ARTIFACT_AUDIT_ACTIONS = {
+  deleted: 'artifact.deleted',
+} as const;
+
+export const ORGANIZATION_ERASURE_AUDIT_ACTIONS = {
+  requested: 'organization.erasure_requested',
+  completed: 'organization.erasure_completed',
+} as const;
+
 export const SITE_AUDIT_ACTIONS = {
   created: 'site.created',
   updated: 'site.updated',

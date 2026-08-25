@@ -59,6 +59,8 @@ export interface SinglePageScanResult {
   blockedRequestCount: number;
   discoveredLinks: string[];
   findings: NormalizedFinding[];
+  screenshot?: { body: Uint8Array; contentType: 'image/png' };
+  artifactFailureCode?: 'SCREENSHOT_CAPTURE_FAILED';
 }
 
 export class SinglePageScannerError extends Error {
@@ -205,6 +207,7 @@ export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
         serviceWorkers: 'block',
         javaScriptEnabled: true,
         ignoreHTTPSErrors: false,
+        viewport: { width: 1_280, height: 720 },
       });
       await context.addInitScript({
         content:
@@ -342,6 +345,20 @@ export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
               .filter(Boolean),
           MAX_DISCOVERED_LINKS_PER_PAGE,
         );
+        let screenshot: SinglePageScanResult['screenshot'];
+        let artifactFailureCode: SinglePageScanResult['artifactFailureCode'];
+        try {
+          const body = await page.screenshot({
+            type: 'png',
+            fullPage: false,
+            animations: 'disabled',
+            caret: 'hide',
+            timeout: Math.min(5_000, budget.perPageTimeoutMs),
+          });
+          screenshot = { body, contentType: 'image/png' };
+        } catch {
+          artifactFailureCode = 'SCREENSHOT_CAPTURE_FAILED';
+        }
         return {
           normalizedRoute: normalizePageRoute(finalUrl),
           finalUrl,
@@ -353,6 +370,8 @@ export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
           blockedRequestCount,
           discoveredLinks,
           findings,
+          ...(screenshot ? { screenshot } : {}),
+          ...(artifactFailureCode ? { artifactFailureCode } : {}),
         };
       } catch (error) {
         if (

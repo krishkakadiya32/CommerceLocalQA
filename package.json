@@ -22,9 +22,10 @@
     "test": "vitest run",
     "db:generate": "pnpm --filter @accesspulse/db db:generate",
     "db:validate": "pnpm --filter @accesspulse/db db:validate",
+    "db": "pnpm db:validate",
     "db:migrate": "pnpm --filter @accesspulse/db db:migrate",
     "db:migrate:deploy": "pnpm --filter @accesspulse/db db:migrate:deploy",
-    "docker:up": "docker compose up -d --wait postgres redis",
+    "docker:up": "docker compose up -d --wait postgres redis minio minio-init",
     "docker:down": "docker compose down"
   },
   "devDependencies": {

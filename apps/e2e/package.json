@@ -1,0 +1,23 @@
+{
+  "name": "@accesspulse/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@accesspulse/db": "workspace:*",
+    "@accesspulse/shared": "workspace:*",
+    "@accesspulse/storage": "workspace:*",
+    "@nestjs/common": "11.2.1",
+    "@nestjs/testing": "11.2.1",
+    "bullmq": "6.2.0",
+    "playwright": "^1.62.1",
+    "reflect-metadata": "0.2.2",
+    "supertest": "7.2.2"
+  },
+  "devDependencies": {
+    "@types/supertest": "7.2.1"
+  }
+}
