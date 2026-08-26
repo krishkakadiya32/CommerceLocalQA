@@ -276,6 +276,9 @@ export function AccessPulseApp() {
   const [issueDirection, setIssueDirection] = useState('desc');
   const [scanRequesting, setScanRequesting] = useState(false);
   const scanIdempotencyKey = useRef<string | null>(null);
+  const [organizationName, setOrganizationName] = useState('');
+  const [organizationCreating, setOrganizationCreating] = useState(false);
+  const organizationCreatingRef = useRef(false);
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -525,17 +528,22 @@ export function AccessPulseApp() {
 
   async function createOrganization(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (organizationCreatingRef.current) return;
+    organizationCreatingRef.current = true;
+    setOrganizationCreating(true);
     setError(null);
-    const form = new FormData(event.currentTarget);
     try {
       await apiRequest('/v1/organizations', {
         method: 'POST',
-        body: JSON.stringify({ name: formText(form, 'name') }),
+        body: JSON.stringify({ name: organizationName }),
       });
-      event.currentTarget.reset();
+      setOrganizationName('');
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Organization creation failed.');
+    } finally {
+      organizationCreatingRef.current = false;
+      setOrganizationCreating(false);
     }
   }
 
@@ -847,13 +855,17 @@ export function AccessPulseApp() {
               New organization
               <input
                 name="name"
+                value={organizationName}
+                onChange={(event) => setOrganizationName(event.target.value)}
                 required
                 minLength={2}
                 maxLength={100}
                 placeholder="Agency or business name"
               />
             </label>
-            <button type="submit">Create organization</button>
+            <button type="submit" disabled={organizationCreating}>
+              {organizationCreating ? 'Creating organization…' : 'Create organization'}
+            </button>
           </form>
           <div className="sidebar-disclaimer">
             <strong>Assessment reminder</strong>

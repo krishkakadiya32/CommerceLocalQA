@@ -25,7 +25,9 @@ const baseBudget: ScanBudget = {
   maximumPages: 1,
   maximumCrawlDepth: 0,
   maximumRedirects: MVP_SCAN_LIMITS.maximumRedirects,
-  maximumTotalRuntimeMs: 10_000,
+  // A cold Chromium start on constrained Windows/Docker CI hosts can exceed
+  // ten seconds; this remains below the trusted production ceiling.
+  maximumTotalRuntimeMs: 30_000,
   perPageTimeoutMs: 5_000,
   maximumResponseBytes: MVP_SCAN_LIMITS.maximumResponseBytes,
   maximumRequestsPerPage: MVP_SCAN_LIMITS.maximumRequestsPerPage,

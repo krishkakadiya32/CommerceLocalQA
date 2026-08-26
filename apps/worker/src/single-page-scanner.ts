@@ -188,10 +188,11 @@ export class PlaywrightSinglePageScanner implements SinglePageScannerContract {
     let totalTimer: ReturnType<typeof setTimeout> | undefined;
 
     const scanOperation = async (): Promise<SinglePageScanResult> => {
+      const productionBrowser = process.env.NODE_ENV === 'production';
       browser = await this.launcher.launch({
         headless: true,
-        channel: 'chromium',
-        chromiumSandbox: true,
+        ...(productionBrowser ? { channel: 'chromium' as const } : {}),
+        chromiumSandbox: productionBrowser,
         args: [
           '--disable-dev-shm-usage',
           '--disable-background-networking',

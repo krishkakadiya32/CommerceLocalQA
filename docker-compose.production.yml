@@ -119,7 +119,9 @@ services:
     tmpfs: ['/tmp:rw,nosuid,size=512m']
     shm_size: 1gb
     cap_drop: [ALL]
-    cap_add: [SYS_ADMIN]
+    # Docker Desktop's SUID Chromium sandbox needs namespace creation plus
+    # identity drop/chroot. Production Linux should prefer user namespaces.
+    cap_add: [SYS_ADMIN, SYS_CHROOT, SETUID, SETGID]
     restart: unless-stopped
 
   web:
