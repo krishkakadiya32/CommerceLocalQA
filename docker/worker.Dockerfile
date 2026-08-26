@@ -7,6 +7,20 @@ COPY . .
 RUN --mount=type=cache,id=accesspulse-pnpm,target=/pnpm/store pnpm install --frozen-lockfile --fetch-timeout=300000 --network-concurrency=4
 RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build pnpm db:generate && pnpm --filter @accesspulse/shared build && pnpm --filter @accesspulse/db build && pnpm --filter @accesspulse/storage build && pnpm --filter @accesspulse/worker build
 RUN pnpm --filter @accesspulse/worker deploy --prod --legacy /out/worker
+RUN pnpm --filter @accesspulse/db deploy --prod --legacy /out/internal/db && \
+    pnpm --filter @accesspulse/shared deploy --prod --legacy /out/internal/shared && \
+    pnpm --filter @accesspulse/storage deploy --prod --legacy /out/internal/storage
+RUN rm -f /out/worker/node_modules/@accesspulse/db /out/worker/node_modules/@accesspulse/shared /out/worker/node_modules/@accesspulse/storage && \
+    mkdir -p /out/worker/node_modules/@accesspulse/db /out/worker/node_modules/@accesspulse/shared /out/worker/node_modules/@accesspulse/storage && \
+    cp packages/db/package.json /out/worker/node_modules/@accesspulse/db/ && \
+    cp -R packages/db/dist packages/db/generated /out/worker/node_modules/@accesspulse/db/ && \
+    cp -R /out/internal/db/node_modules /out/worker/node_modules/@accesspulse/db/ && \
+    cp packages/shared/package.json /out/worker/node_modules/@accesspulse/shared/ && \
+    cp -R packages/shared/dist /out/worker/node_modules/@accesspulse/shared/ && \
+    cp -R /out/internal/shared/node_modules /out/worker/node_modules/@accesspulse/shared/ && \
+    cp packages/storage/package.json /out/worker/node_modules/@accesspulse/storage/ && \
+    cp -R packages/storage/dist /out/worker/node_modules/@accesspulse/storage/ && \
+    cp -R /out/internal/storage/node_modules /out/worker/node_modules/@accesspulse/storage/
 
 FROM node:22.22.0-bookworm-slim AS runtime
 ENV NODE_ENV=production

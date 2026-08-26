@@ -2,14 +2,30 @@ FROM node:22.22.0-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN corepack enable && corepack prepare pnpm@11.19.0 --activate
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 COPY . .
 RUN --mount=type=cache,id=accesspulse-pnpm,target=/pnpm/store pnpm install --frozen-lockfile --fetch-timeout=300000 --network-concurrency=4
 RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build pnpm db:generate && pnpm --filter @accesspulse/shared build && pnpm --filter @accesspulse/db build && pnpm --filter @accesspulse/storage build && pnpm --filter @accesspulse/api build
 RUN pnpm --filter @accesspulse/api deploy --prod --legacy /out/api
+RUN pnpm --filter @accesspulse/db deploy --prod --legacy /out/internal/db && \
+    pnpm --filter @accesspulse/shared deploy --prod --legacy /out/internal/shared && \
+    pnpm --filter @accesspulse/storage deploy --prod --legacy /out/internal/storage
+RUN rm -f /out/api/node_modules/@accesspulse/db /out/api/node_modules/@accesspulse/shared /out/api/node_modules/@accesspulse/storage && \
+    mkdir -p /out/api/node_modules/@accesspulse/db /out/api/node_modules/@accesspulse/shared /out/api/node_modules/@accesspulse/storage && \
+    cp packages/db/package.json /out/api/node_modules/@accesspulse/db/ && \
+    cp -R packages/db/dist packages/db/generated /out/api/node_modules/@accesspulse/db/ && \
+    cp -R /out/internal/db/node_modules /out/api/node_modules/@accesspulse/db/ && \
+    cp packages/shared/package.json /out/api/node_modules/@accesspulse/shared/ && \
+    cp -R packages/shared/dist /out/api/node_modules/@accesspulse/shared/ && \
+    cp -R /out/internal/shared/node_modules /out/api/node_modules/@accesspulse/shared/ && \
+    cp packages/storage/package.json /out/api/node_modules/@accesspulse/storage/ && \
+    cp -R packages/storage/dist /out/api/node_modules/@accesspulse/storage/ && \
+    cp -R /out/internal/storage/node_modules /out/api/node_modules/@accesspulse/storage/
 
 FROM build AS migrate
-CMD ["pnpm", "db:migrate:deploy"]
+WORKDIR /workspace/packages/db
+CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 
 FROM node:22.22.0-bookworm-slim AS runtime
 ENV NODE_ENV=production
