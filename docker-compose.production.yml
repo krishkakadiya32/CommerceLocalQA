@@ -130,6 +130,7 @@ services:
       dockerfile: docker/web.Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
+        ENABLE_HSTS: ${ENABLE_HSTS:-true}
     environment:
       NODE_ENV: production
       ENABLE_HSTS: ${ENABLE_HSTS:-true}

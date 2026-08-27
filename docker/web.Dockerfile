@@ -6,7 +6,9 @@ WORKDIR /workspace
 COPY . .
 RUN --mount=type=cache,id=accesspulse-pnpm,target=/pnpm/store pnpm install --frozen-lockfile --fetch-timeout=300000 --network-concurrency=4
 ARG NEXT_PUBLIC_API_URL
+ARG ENABLE_HSTS=true
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV ENABLE_HSTS=$ENABLE_HSTS
 RUN pnpm --filter @accesspulse/shared build && pnpm --filter @accesspulse/web build
 
 FROM node:22.22.0-bookworm-slim AS runtime
