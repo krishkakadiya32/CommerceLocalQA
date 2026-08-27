@@ -30,7 +30,14 @@ ENV CHROME_DEVEL_SANDBOX=/usr/local/sbin/chrome-devel-sandbox
 WORKDIR /app
 COPY --from=build --chown=node:node /out/worker/ ./
 ARG PLAYWRIGHT_BROWSER_CACHE_BUST=1
-RUN mkdir -p /ms-playwright && npx playwright install --with-deps chromium && sandbox_path="$(find /ms-playwright -name chrome_sandbox -print -quit)" && test -n "$sandbox_path" && chown root:root "$sandbox_path" && chmod 4755 "$sandbox_path" && ln -s "$sandbox_path" /usr/local/sbin/chrome-devel-sandbox && chown -R node:node /ms-playwright && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /ms-playwright && npx playwright install --with-deps chromium && \
+    sandbox_path="$(find /ms-playwright -name chrome_sandbox -print -quit)" && \
+    test -n "$sandbox_path" && chown root:root "$sandbox_path" && chmod 4755 "$sandbox_path" && \
+    ln -s "$sandbox_path" /usr/local/sbin/chrome-devel-sandbox && \
+    chown -R node:node /ms-playwright && apt-get update && apt-get upgrade -y && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /var/lib/apt/lists/*
 USER node
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 CMD ["node", "dist/healthcheck.js"]
 CMD ["node", "dist/main.js"]

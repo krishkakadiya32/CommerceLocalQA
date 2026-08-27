@@ -1,4 +1,8 @@
 node_modules
+.git
+.codex-temp
+.pnpm-store
+.vitest-dump
 .next
 dist
 coverage

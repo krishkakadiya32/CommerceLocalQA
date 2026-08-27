@@ -7,6 +7,7 @@ This checklist distinguishes repository evidence from external launch work. Repo
 - Frozen pnpm install, format, lint, strict typecheck, tests, build, and Prisma validation.
 - Checked-in migrations apply with `prisma migrate deploy` and report current status.
 - API/web/worker production images build as non-root multi-stage images.
+- Runtime images apply available Debian security updates and remove npm/corepack; the release CI must still run its fresh Trivy critical/high gate against the exact immutable image digests.
 - Redis-backed abuse limits, strict CORS/CSRF, session cookie flags, security headers, liveness/readiness, graceful shutdown, and stranded-scan reconciliation tests.
 - Cross-tenant, SSRF/browser, artifact, erasure, and Stripe webhook regression suites.
 - Repository/current-history secret pattern scan, dependency audit, controlled restore drill, and production-like fixture flow.
@@ -37,4 +38,4 @@ This checklist distinguishes repository evidence from external launch work. Repo
 
 ## Launch blockers
 
-The application must not be called publicly launched until sections B–D have named owners and evidence. In particular: production domain/TLS, managed data services, worker egress firewall, live Stripe setup, secret manager, monitoring/alerts, legal policies, backup schedule, and a cloud restore drill remain external blockers.
+The application must not be called publicly launched until sections B–D have named owners and evidence. In particular: a clean/approved final Trivy report for the immutable release images, production domain/TLS, managed data services, worker egress firewall, live Stripe setup, secret manager, monitoring/alerts, legal policies, backup schedule, and a cloud restore drill remain blockers.
