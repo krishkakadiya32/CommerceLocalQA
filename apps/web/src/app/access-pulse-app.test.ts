@@ -48,4 +48,23 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).not.toContain('price_starter');
     expect(source).not.toContain('STRIPE_SECRET_KEY');
   });
+
+  it('provides accessible account, verification, recovery, and session controls', () => {
+    expect(source).toContain('Open account menu');
+    expect(source).toContain('<summary');
+    expect(source).toContain('My Profile');
+    expect(source).toContain('Security');
+    expect(source).toContain('Verify your email');
+    expect(source).toContain('Resend verification email');
+    expect(source).toContain('Forgot password?');
+    expect(source).toContain('Sign out all other sessions');
+    expect(source).toContain('Verified');
+    expect(source).toContain('Not verified');
+  });
+
+  it('never exposes verification credentials through a frontend test endpoint', () => {
+    expect(source).not.toContain('/test/messages');
+    expect(source).not.toContain('verificationToken');
+    expect(source).not.toContain('otpCode');
+  });
 });

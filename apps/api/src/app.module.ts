@@ -48,6 +48,18 @@ import { createStripeBillingProvider } from './billing/stripe-billing.provider.j
 import { DistributedRateLimitGuard } from './common/distributed-rate-limit.guard.js';
 import { RedisService } from './common/redis.service.js';
 import { ReadinessController } from './readiness.controller.js';
+import {
+  AccountSecurityAuthController,
+  ProfileController,
+} from './auth/account-security.controller.js';
+import { AccountSecurityService } from './auth/account-security.service.js';
+import { VerifiedAccountGuard } from './auth/verified-account.guard.js';
+import {
+  EMAIL_SENDER,
+  SMS_SENDER,
+  createEmailSender,
+  createSmsSender,
+} from './auth/delivery.provider.js';
 
 @Module({
   imports: [],
@@ -55,6 +67,8 @@ import { ReadinessController } from './readiness.controller.js';
     HealthController,
     ReadinessController,
     AuthController,
+    AccountSecurityAuthController,
+    ProfileController,
     OrganizationsController,
     MembershipsController,
     SitesReadController,
@@ -78,6 +92,7 @@ import { ReadinessController } from './readiness.controller.js';
     PasswordHasherService,
     SessionService,
     AuthService,
+    AccountSecurityService,
     AuthorizationService,
     OrganizationsService,
     MembershipsService,
@@ -105,9 +120,12 @@ import { ReadinessController } from './readiness.controller.js';
       inject: [APP_ENVIRONMENT],
       useFactory: createStripeBillingProvider,
     },
+    { provide: EMAIL_SENDER, inject: [APP_ENVIRONMENT], useFactory: createEmailSender },
+    { provide: SMS_SENDER, inject: [APP_ENVIRONMENT], useFactory: createSmsSender },
     { provide: SAFE_PUBLIC_HTTP_CLIENT, useFactory: () => new SafePublicHttpClient() },
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
     { provide: APP_GUARD, useClass: SessionAuthGuard },
+    { provide: APP_GUARD, useClass: VerifiedAccountGuard },
     { provide: APP_GUARD, useClass: TenantAuthorizationGuard },
     { provide: APP_GUARD, useClass: DistributedRateLimitGuard },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },

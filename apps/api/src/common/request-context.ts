@@ -8,6 +8,8 @@ export interface AuthContext {
   userId: string;
   email: string;
   displayName: string | null;
+  emailVerifiedAt: Date | null;
+  emailVerificationRequired: boolean;
   activeOrganizationId: string | null;
 }
 

@@ -1,5 +1,9 @@
 # AccessPulse MVP plan
 
+## Post-M9 — Account security
+
+Status: implemented. Additive email verification, profile/mobile verification, password recovery/change, and session management preserve the M0-M9 scanner, billing, storage, and tenant boundaries. External production email/SMS onboarding and delivery acceptance remain deployment gates.
+
 Each milestone ends with lint, typecheck, relevant unit/integration tests, and updated documentation. Automated results always retain the product disclaimer: they are not compliance certification and require knowledgeable human evaluation.
 
 ## M0 — Architecture and workspace foundation

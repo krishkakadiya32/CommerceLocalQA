@@ -1,5 +1,11 @@
 # AccessPulse architecture
 
+## Post-M9 account-security boundary
+
+`User` owns sessions and single-use `AuthChallenge` rows. Raw link tokens and six-digit OTPs exist only while composing a provider message; PostgreSQL stores a purpose-bound HMAC-SHA-256 digest. Issuance supersedes older active challenges of the same purpose. Conditional transactional consumption makes replay and concurrent consumption fail closed.
+
+Global authorization order is CSRF origin validation, session resolution, verified-account enforcement, tenant authorization, then distributed route limiting. A newly created unverified account may access only session status, profile correction, verification/recovery, and logout. Pre-migration accounts retain access under the explicit legacy flag but remain visibly unverified. `EmailSender` and `SmsSender` isolate delivery; production uses configured HTTPS gateways and development/test capture remains process-local.
+
 ## Product boundary
 
 AccessPulse is a multi-tenant accessibility monitoring service for customer-owned public websites. Automated testing finds only a subset of accessibility problems. Results are evidence for remediation, not proof or certification of ADA, EAA, or WCAG compliance; a complete assessment requires knowledgeable human evaluation.

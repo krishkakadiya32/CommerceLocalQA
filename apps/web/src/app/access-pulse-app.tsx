@@ -11,9 +11,34 @@ interface OrganizationSummary {
 }
 
 interface SessionPayload {
-  user: { id: string; email: string; displayName: string | null };
+  user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+    emailVerifiedAt: string | null;
+    emailVerificationRequired: boolean;
+  };
   activeOrganizationId: string | null;
   organizations: OrganizationSummary[];
+}
+
+interface ProfilePayload {
+  id: string;
+  displayName: string | null;
+  email: string;
+  emailVerifiedAt: string | null;
+  phoneNumber: string | null;
+  phoneVerifiedAt: string | null;
+  passwordChangedAt: string | null;
+  createdAt: string;
+}
+
+interface AccountSessionPayload {
+  id: string;
+  current: boolean;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
 }
 
 interface DashboardPayload {
@@ -279,7 +304,19 @@ export function AccessPulseApp() {
   const [organizationName, setOrganizationName] = useState('');
   const [organizationCreating, setOrganizationCreating] = useState(false);
   const organizationCreatingRef = useRef(false);
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'reset'>('signin');
+  const [accountView, setAccountView] = useState<'workspace' | 'profile' | 'security' | 'billing'>(
+    'workspace',
+  );
+  const [profile, setProfile] = useState<ProfilePayload | null>(null);
+  const [accountSessions, setAccountSessions] = useState<AccountSessionPayload[]>([]);
+  const [accountMessage, setAccountMessage] = useState<string | null>(null);
+  const [phoneChallengeId, setPhoneChallengeId] = useState<string | null>(null);
+  const [verificationLink, setVerificationLink] = useState<{
+    challengeId: string;
+    token: string;
+  } | null>(null);
+  const [resetLink, setResetLink] = useState<{ challengeId: string; token: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeRole = session?.organizations.find(
@@ -289,6 +326,14 @@ export function AccessPulseApp() {
 
   const loadWorkspace = useCallback(async (payload: SessionPayload) => {
     setSession(payload);
+    if (payload.user.emailVerificationRequired && !payload.user.emailVerifiedAt) {
+      setDashboard(null);
+      setBilling(null);
+      setSites([]);
+      setSelectedSite(null);
+      setScans([]);
+      return;
+    }
     if (!payload.activeOrganizationId) {
       setDashboard(null);
       setBilling(null);
@@ -314,10 +359,41 @@ export function AccessPulseApp() {
   }, [loadWorkspace]);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const parameters = new URLSearchParams(window.location.search);
+      const challengeId = parameters.get('challenge');
+      const token = parameters.get('token');
+      const action = parameters.get('action');
+      if (challengeId && token && action === 'verify-email')
+        setVerificationLink({ challengeId, token });
+      if (challengeId && token && action === 'reset-password') {
+        setResetLink({ challengeId, token });
+        setMode('reset');
+      }
+    }
     void refreshSession()
       .catch(() => setSession(null))
       .finally(() => setLoading(false));
   }, [refreshSession]);
+
+  const loadAccount = useCallback(async () => {
+    const [nextProfile, nextSessions] = await Promise.all([
+      apiRequest<ProfilePayload>('/v1/profile'),
+      apiRequest<AccountSessionPayload[]>('/v1/profile/sessions'),
+    ]);
+    setProfile(nextProfile);
+    setAccountSessions(nextSessions);
+  }, []);
+
+  useEffect(() => {
+    if (session && accountView !== 'workspace' && accountView !== 'billing') {
+      void loadAccount().catch((caught) =>
+        setError(
+          caught instanceof Error ? caught.message : 'Account settings could not be loaded.',
+        ),
+      );
+    }
+  }, [accountView, loadAccount, session]);
 
   const refreshScans = useCallback(async (siteId: string, page = 1) => {
     const history = await apiRequest<ScanListPayload>(
@@ -419,6 +495,41 @@ export function AccessPulseApp() {
     event.preventDefault();
     setError(null);
     const form = new FormData(event.currentTarget);
+    if (mode === 'forgot') {
+      try {
+        await apiRequest('/v1/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email: formText(form, 'email') }),
+        });
+        setAccountMessage(
+          'If an account exists for that email, password reset instructions have been sent.',
+        );
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'The request could not be completed.');
+      }
+      return;
+    }
+    if (mode === 'reset' && resetLink) {
+      try {
+        await apiRequest('/v1/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            challengeId: resetLink.challengeId,
+            token: resetLink.token,
+            password: formText(form, 'password'),
+            confirmPassword: formText(form, 'confirmPassword'),
+          }),
+        });
+        setAccountMessage('Password reset successfully. Sign in with your new password.');
+        setMode('signin');
+        setResetLink(null);
+      } catch (caught) {
+        setError(
+          caught instanceof Error ? caught.message : 'The reset link is invalid or expired.',
+        );
+      }
+      return;
+    }
     const payload = {
       email: formText(form, 'email'),
       password: formText(form, 'password'),
@@ -432,6 +543,150 @@ export function AccessPulseApp() {
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Authentication failed.');
+    }
+  }
+
+  async function verifyEmailLink(): Promise<void> {
+    if (!verificationLink) return;
+    setError(null);
+    try {
+      await apiRequest('/v1/auth/email/verify', {
+        method: 'POST',
+        body: JSON.stringify(verificationLink),
+      });
+      setAccountMessage('Email verified successfully.');
+      setVerificationLink(null);
+      window.history.replaceState({}, '', window.location.pathname);
+      await refreshSession().catch(() => setSession(null));
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'Verification link expired or already used.',
+      );
+    }
+  }
+
+  async function resendVerification(): Promise<void> {
+    setError(null);
+    try {
+      await apiRequest('/v1/auth/email/resend', { method: 'POST', body: JSON.stringify({}) });
+      setAccountMessage(
+        'A new verification email was sent. Please wait before requesting another.',
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Verification email could not be sent.');
+    }
+  }
+
+  async function submitEmailChange(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError(null);
+    try {
+      await apiRequest('/v1/profile/email/change', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: formText(form, 'email'),
+          currentPassword: formText(form, 'currentPassword'),
+        }),
+      });
+      setAccountMessage(
+        'A confirmation link was sent to the new email. Your current email remains active until verification.',
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Email change could not be started.');
+    }
+  }
+
+  async function submitPhone(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError(null);
+    try {
+      const result = await apiRequest<{ challengeId: string }>('/v1/profile/phone', {
+        method: 'POST',
+        body: JSON.stringify({
+          phoneNumber: formText(form, 'phoneNumber'),
+          currentPassword: formText(form, 'currentPassword'),
+        }),
+      });
+      setPhoneChallengeId(result.challengeId);
+      setAccountMessage('A six-digit verification code was sent.');
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'Mobile verification could not be started.',
+      );
+    }
+  }
+
+  async function submitPhoneCode(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!phoneChallengeId) return;
+    const form = new FormData(event.currentTarget);
+    setError(null);
+    try {
+      await apiRequest('/v1/profile/phone/verify', {
+        method: 'POST',
+        body: JSON.stringify({ challengeId: phoneChallengeId, code: formText(form, 'code') }),
+      });
+      setPhoneChallengeId(null);
+      setAccountMessage('Mobile number verified.');
+      await loadAccount();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'The verification code is invalid or expired.',
+      );
+    }
+  }
+
+  async function submitPasswordChange(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError(null);
+    try {
+      await apiRequest('/v1/profile/password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: formText(form, 'currentPassword'),
+          password: formText(form, 'password'),
+          confirmPassword: formText(form, 'confirmPassword'),
+        }),
+      });
+      setAccountMessage('Password changed. Other sessions were signed out.');
+      await loadAccount();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Password could not be changed.');
+    }
+  }
+
+  async function submitProfile(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError(null);
+    try {
+      await apiRequest('/v1/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ displayName: formText(form, 'displayName') }),
+      });
+      setAccountMessage('Profile updated.');
+      await Promise.all([loadAccount(), refreshSession()]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Profile could not be updated.');
+    }
+  }
+
+  async function revokeOtherSessions(): Promise<void> {
+    setError(null);
+    try {
+      await apiRequest('/v1/profile/sessions/revoke-others', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setAccountMessage('All other sessions were signed out.');
+      await loadAccount();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'Other sessions could not be signed out.',
+      );
     }
   }
 
@@ -770,8 +1025,27 @@ export function AccessPulseApp() {
           </div>
         </section>
         <section className="auth-card" aria-labelledby="auth-title">
-          <p className="eyebrow">{mode === 'signup' ? 'Create your account' : 'Welcome back'}</p>
-          <h2 id="auth-title">{mode === 'signup' ? 'Start with AccessPulse' : 'Sign in'}</h2>
+          <p className="eyebrow">
+            {mode === 'signup'
+              ? 'Create your account'
+              : mode === 'forgot' || mode === 'reset'
+                ? 'Account recovery'
+                : 'Welcome back'}
+          </p>
+          <h2 id="auth-title">
+            {mode === 'signup'
+              ? 'Start with AccessPulse'
+              : mode === 'forgot'
+                ? 'Forgot password'
+                : mode === 'reset'
+                  ? 'Choose a new password'
+                  : 'Sign in'}
+          </h2>
+          {accountMessage ? (
+            <p className="notice" role="status">
+              {accountMessage}
+            </p>
+          ) : null}
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -784,32 +1058,339 @@ export function AccessPulseApp() {
                 <input name="displayName" autoComplete="name" required maxLength={80} />
               </label>
             ) : null}
-            <label>
-              Email
-              <input name="email" type="email" autoComplete="email" required maxLength={254} />
-            </label>
-            <label>
-              Password
-              <input
-                name="password"
-                type="password"
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                required
-                minLength={12}
-                maxLength={128}
-              />
-            </label>
-            <button type="submit">{mode === 'signup' ? 'Create account' : 'Sign in'}</button>
+            {mode !== 'reset' ? (
+              <label>
+                Email
+                <input name="email" type="email" autoComplete="email" required maxLength={254} />
+              </label>
+            ) : null}
+            {mode !== 'forgot' ? (
+              <label>
+                {mode === 'reset' ? 'New password' : 'Password'}
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  required
+                  minLength={12}
+                  maxLength={128}
+                />
+              </label>
+            ) : null}
+            {mode === 'reset' ? (
+              <label>
+                Confirm new password
+                <input
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  maxLength={128}
+                />
+              </label>
+            ) : null}
+            <button type="submit">
+              {mode === 'signup'
+                ? 'Create account'
+                : mode === 'forgot'
+                  ? 'Send reset instructions'
+                  : mode === 'reset'
+                    ? 'Reset password'
+                    : 'Sign in'}
+            </button>
           </form>
+          {mode === 'signin' ? (
+            <>
+              <button className="text-button" type="button" onClick={() => setMode('forgot')}>
+                Forgot password?
+              </button>
+              <button className="text-button" type="button" onClick={() => setMode('signup')}>
+                New to AccessPulse? Create an account
+              </button>
+            </>
+          ) : (
+            <button className="text-button" type="button" onClick={() => setMode('signin')}>
+              Back to sign in
+            </button>
+          )}
+        </section>
+      </main>
+    );
+  }
+
+  if (session.user.emailVerificationRequired && !session.user.emailVerifiedAt) {
+    return (
+      <main className="centered-message">
+        <section className="auth-card" aria-labelledby="verify-title">
+          <p className="eyebrow">Account verification</p>
+          <h1 id="verify-title">Verify your email</h1>
+          <p>
+            We sent a verification link to{' '}
+            <a href={`mailto:${session.user.email}`}>{session.user.email}</a>.
+          </p>
+          <p>Product and organization data remain unavailable until this address is verified.</p>
+          {accountMessage ? (
+            <p role="status" className="notice">
+              {accountMessage}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="form-error">
+              {error}
+            </p>
+          ) : null}
+          {verificationLink ? (
+            <button type="button" onClick={() => void verifyEmailLink()}>
+              Verify email
+            </button>
+          ) : null}
           <button
-            className="text-button"
             type="button"
-            onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}
+            className="secondary-button"
+            onClick={() => void resendVerification()}
           >
-            {mode === 'signup'
-              ? 'Already have an account? Sign in'
-              : 'New to AccessPulse? Create an account'}
+            Resend verification email
           </button>
+          <details>
+            <summary>Change email</summary>
+            <form onSubmit={(event) => void submitEmailChange(event)}>
+              <label>
+                New email
+                <input name="email" type="email" required maxLength={254} />
+              </label>
+              <label>
+                Current password
+                <input
+                  name="currentPassword"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  minLength={12}
+                />
+              </label>
+              <button type="submit">Send confirmation to new email</button>
+            </form>
+          </details>
+          <button type="button" className="text-button" onClick={() => void signOut()}>
+            Sign out
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  if (accountView === 'profile' || accountView === 'security') {
+    return (
+      <main className="app-shell">
+        <a className="skip-link" href="#account-content">
+          Skip to account settings
+        </a>
+        <header className="app-header">
+          <button
+            className="brand text-button"
+            type="button"
+            onClick={() => setAccountView('workspace')}
+          >
+            <span aria-hidden="true">AP</span> AccessPulse
+          </button>
+          <details className="user-menu">
+            <summary aria-label="Open account menu">
+              {session.user.displayName ?? session.user.email}
+            </summary>
+            <nav aria-label="Account menu">
+              <button type="button" onClick={() => setAccountView('profile')}>
+                My Profile
+              </button>
+              <button type="button" onClick={() => setAccountView('security')}>
+                Security
+              </button>
+              <button type="button" onClick={() => setAccountView('workspace')}>
+                Organization
+              </button>
+              <button type="button" onClick={() => setAccountView('workspace')}>
+                Billing
+              </button>
+              <button type="button" onClick={() => void signOut()}>
+                Sign out
+              </button>
+            </nav>
+          </details>
+        </header>
+        <section id="account-content" className="dashboard account-settings" tabIndex={-1}>
+          <p className="eyebrow">Account settings</p>
+          <h1>{accountView === 'profile' ? 'My Profile' : 'Security'}</h1>
+          {accountMessage ? (
+            <p className="notice" role="status">
+              {accountMessage}
+            </p>
+          ) : null}
+          {error ? (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {!profile ? (
+            <p role="status">Loading account details…</p>
+          ) : accountView === 'profile' ? (
+            <>
+              <section className="card">
+                <h2>Personal information</h2>
+                <form onSubmit={(event) => void submitProfile(event)}>
+                  <label>
+                    Display name
+                    <input
+                      name="displayName"
+                      defaultValue={profile.displayName ?? ''}
+                      required
+                      maxLength={80}
+                    />
+                  </label>
+                  <button type="submit">Save profile</button>
+                </form>
+                <p>
+                  Account created{' '}
+                  <time dateTime={profile.createdAt}>
+                    {new Date(profile.createdAt).toLocaleDateString()}
+                  </time>
+                </p>
+              </section>
+              <section className="card">
+                <h2>Email</h2>
+                <p>
+                  <a href={`mailto:${profile.email}`}>{profile.email}</a> ·{' '}
+                  <strong>{profile.emailVerifiedAt ? 'Verified' : 'Not verified'}</strong>
+                </p>
+                <form onSubmit={(event) => void submitEmailChange(event)}>
+                  <label>
+                    New email
+                    <input name="email" type="email" required maxLength={254} />
+                  </label>
+                  <label>
+                    Current password
+                    <input
+                      name="currentPassword"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      minLength={12}
+                    />
+                  </label>
+                  <button type="submit">Verify a new email</button>
+                </form>
+              </section>
+              <section className="card">
+                <h2>Mobile number</h2>
+                <p>
+                  {profile.phoneNumber ?? 'No mobile number added'} ·{' '}
+                  <strong>{profile.phoneVerifiedAt ? 'Verified' : 'Not verified'}</strong>
+                </p>
+                <form onSubmit={(event) => void submitPhone(event)}>
+                  <label>
+                    Mobile number in E.164 format
+                    <input name="phoneNumber" type="tel" placeholder="+919876543210" required />
+                  </label>
+                  <label>
+                    Current password
+                    <input
+                      name="currentPassword"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      minLength={12}
+                    />
+                  </label>
+                  <button type="submit">Send verification code</button>
+                </form>
+                {phoneChallengeId ? (
+                  <form onSubmit={(event) => void submitPhoneCode(event)}>
+                    <label>
+                      Six-digit verification code
+                      <input
+                        name="code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        pattern="[0-9]{6}"
+                        required
+                      />
+                    </label>
+                    <button type="submit">Verify mobile number</button>
+                  </form>
+                ) : null}
+              </section>
+            </>
+          ) : (
+            <>
+              <section className="card">
+                <h2>Password</h2>
+                <form onSubmit={(event) => void submitPasswordChange(event)}>
+                  <label>
+                    Current password
+                    <input
+                      name="currentPassword"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      minLength={12}
+                    />
+                  </label>
+                  <label>
+                    New password
+                    <input
+                      name="password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={12}
+                      maxLength={128}
+                    />
+                  </label>
+                  <label>
+                    Confirm new password
+                    <input
+                      name="confirmPassword"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={12}
+                      maxLength={128}
+                    />
+                  </label>
+                  <button type="submit">Change password</button>
+                </form>
+              </section>
+              <section className="card">
+                <h2>Sessions</h2>
+                <ul>
+                  {accountSessions.map((item) => (
+                    <li key={item.id}>
+                      {item.current ? 'Current session' : 'Other session'} · last active{' '}
+                      <time dateTime={item.lastUsedAt}>
+                        {new Date(item.lastUsedAt).toLocaleString()}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" onClick={() => void revokeOtherSessions()}>
+                  Sign out all other sessions
+                </button>
+                <button type="button" className="secondary-button" onClick={() => void signOut()}>
+                  Sign out current session
+                </button>
+              </section>
+              <section className="card">
+                <h2>Two-factor authentication</h2>
+                <p>
+                  Additional authenticator-based protection is planned. Mobile verification is not
+                  currently used as a sign-in factor.
+                </p>
+              </section>
+            </>
+          )}
+          <div className="notice">
+            <strong>Assessment reminder</strong>
+            <p>{PRODUCT_DISCLAIMER}</p>
+          </div>
         </section>
       </main>
     );
@@ -825,10 +1406,24 @@ export function AccessPulseApp() {
           <span aria-hidden="true">AP</span> AccessPulse
         </a>
         <div className="user-menu">
-          <span>{session.user.displayName ?? session.user.email}</span>
-          <button className="secondary-button" type="button" onClick={() => void signOut()}>
-            Sign out
-          </button>
+          <details>
+            <summary aria-label="Open account menu">
+              {session.user.displayName ?? session.user.email}
+            </summary>
+            <nav aria-label="Account menu">
+              <button type="button" onClick={() => setAccountView('profile')}>
+                My Profile
+              </button>
+              <button type="button" onClick={() => setAccountView('security')}>
+                Security
+              </button>
+              <a href="#workspace">Organization</a>
+              <a href="#billing">Billing</a>
+              <button type="button" onClick={() => void signOut()}>
+                Sign out
+              </button>
+            </nav>
+          </details>
         </div>
       </header>
       <div className="workspace-layout" id="workspace">

@@ -15,6 +15,7 @@ import { requireAuthContext, type AccessPulseRequest } from '../common/request-c
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { AuthService } from './auth.service.js';
 import { SessionService } from './session.service.js';
+import { AllowUnverified } from './allow-unverified.decorator.js';
 
 @Controller('v1/auth')
 export class AuthController {
@@ -49,6 +50,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @AllowUnverified()
   @HttpCode(204)
   async logout(
     @Req() request: AccessPulseRequest,
@@ -62,6 +64,7 @@ export class AuthController {
   }
 
   @Get('session')
+  @AllowUnverified()
   getSession(@Req() request: AccessPulseRequest) {
     return this.authService.getSession(requireAuthContext(request));
   }

@@ -19,6 +19,7 @@ This checklist distinguishes repository evidence from external launch work. Repo
 - Stripe live-mode Products/Prices, restricted secret key, webhook endpoint/signing secret, Customer Portal, and a tax configuration decision.
 - Error monitoring/log/metric sink credentials and tested alert delivery.
 - DNS provider and TLS certificate/proxy credentials.
+- Production email and SMS gateway accounts, secret-managed API credentials, verified sending domain/address, approved SMS sender identity, and real delivery acceptance tests.
 
 ## C. Requires cloud or network configuration
 
@@ -28,6 +29,7 @@ This checklist distinguishes repository evidence from external launch work. Repo
 - Private object bucket with public access blocked, least-privilege IAM, encryption, versioning decision, lifecycle policy, and recovery monitoring.
 - Managed database backups/PITR, Redis persistence policy, multi-zone requirements, and tested provider restore procedures.
 - Trusted proxy hop count, exact public origins, HTTPS/HSTS, WAF/load-balancer request-size ceilings, and health probes.
+- Outbound allowlisting for email/SMS gateways and provider delivery/verification-abuse alerting.
 
 ## D. Requires human, legal, or business decision
 

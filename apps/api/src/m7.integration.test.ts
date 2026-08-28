@@ -68,6 +68,7 @@ describe('M7 artifact privacy and organization erasure boundary', () => {
       'postgresql://accesspulse:accesspulse_local_only@localhost:5432/accesspulse?schema=public';
     process.env.REDIS_URL = 'redis://localhost:6379';
     process.env.NODE_ENV = 'test';
+    process.env.AUTH_REQUIRE_EMAIL_VERIFICATION = 'false';
     process.env.WEB_ORIGIN = ORIGIN;
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(ARTIFACT_STORAGE)

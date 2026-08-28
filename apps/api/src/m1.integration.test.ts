@@ -35,6 +35,7 @@ describe('M1 authentication and tenant isolation', () => {
     process.env.DATABASE_URL ??=
       'postgresql://accesspulse:accesspulse_local_only@localhost:5432/accesspulse?schema=public';
     process.env.NODE_ENV = 'test';
+    process.env.AUTH_REQUIRE_EMAIL_VERIFICATION = 'false';
     process.env.WEB_ORIGIN = ORIGIN;
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication();

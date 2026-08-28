@@ -16,6 +16,17 @@ const emailSchema = z
   .max(254)
   .transform((value) => value.toLowerCase());
 const passwordSchema = z.string().min(12).max(128);
+const challengeTokenSchema = z
+  .string()
+  .min(32)
+  .max(128)
+  .regex(/^[A-Za-z0-9_-]+$/);
+const challengeIdSchema = z.string().min(1).max(64);
+export const phoneNumberSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[\s().-]/g, ''))
+  .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/));
 const organizationNameSchema = z.string().trim().min(2).max(100);
 const identifierSchema = z.string().min(1).max(64);
 
@@ -40,6 +51,46 @@ export const signInSchema = z
     email: emailSchema,
     password: passwordSchema,
   })
+  .strict();
+
+export const verifyEmailSchema = z
+  .object({ challengeId: challengeIdSchema, token: challengeTokenSchema })
+  .strict();
+export const changeEmailSchema = z
+  .object({ email: emailSchema, currentPassword: passwordSchema })
+  .strict();
+export const requestPhoneVerificationSchema = z
+  .object({ phoneNumber: phoneNumberSchema, currentPassword: passwordSchema })
+  .strict();
+export const verifyPhoneSchema = z
+  .object({ challengeId: challengeIdSchema, code: z.string().regex(/^\d{6}$/) })
+  .strict();
+export const forgotPasswordSchema = z.object({ email: emailSchema }).strict();
+export const resetPasswordSchema = z
+  .object({
+    challengeId: challengeIdSchema,
+    token: challengeTokenSchema,
+    password: passwordSchema,
+    confirmPassword: passwordSchema,
+  })
+  .strict()
+  .refine((value) => value.password === value.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Passwords must match',
+  });
+export const changePasswordSchema = z
+  .object({
+    currentPassword: passwordSchema,
+    password: passwordSchema,
+    confirmPassword: passwordSchema,
+  })
+  .strict()
+  .refine((value) => value.password === value.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Passwords must match',
+  });
+export const updateProfileSchema = z
+  .object({ displayName: z.string().trim().min(1).max(80) })
   .strict();
 
 export const createOrganizationSchema = z
@@ -225,6 +276,14 @@ export type ScanBudget = z.infer<typeof scanBudgetSchema>;
 export type RequestScanInput = z.infer<typeof requestScanSchema>;
 export type SignUpInput = z.infer<typeof signUpSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+export type ChangeEmailInput = z.infer<typeof changeEmailSchema>;
+export type RequestPhoneVerificationInput = z.infer<typeof requestPhoneVerificationSchema>;
+export type VerifyPhoneInput = z.infer<typeof verifyPhoneSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
 export type SwitchOrganizationInput = z.infer<typeof switchOrganizationSchema>;

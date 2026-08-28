@@ -101,41 +101,73 @@ enum ArtifactStatus {
   deleted
 }
 
+enum AuthChallengePurpose {
+  email_verify
+  email_change
+  phone_verify
+  phone_change
+  password_reset
+}
+
 model User {
-  id             String       @id @default(cuid())
-  email          String       @unique
-  displayName    String?
-  passwordHash   String
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  memberships    Membership[]
-  sessions       Session[]
-  assignedChecks ManualCheck[] @relation("ManualCheckAssignee")
-  auditEvents    AuditLog[]    @relation("AuditActor")
+  id                        String          @id @default(cuid())
+  email                     String          @unique
+  displayName               String?
+  passwordHash              String
+  emailVerifiedAt           DateTime?
+  emailVerificationRequired Boolean         @default(true)
+  phoneNumber               String?         @unique
+  phoneVerifiedAt           DateTime?
+  passwordChangedAt         DateTime?
+  createdAt                 DateTime        @default(now())
+  updatedAt                 DateTime        @updatedAt
+  memberships               Membership[]
+  sessions                  Session[]
+  assignedChecks            ManualCheck[]   @relation("ManualCheckAssignee")
+  auditEvents               AuditLog[]      @relation("AuditActor")
+  authChallenges            AuthChallenge[]
+}
+
+model AuthChallenge {
+  id            String               @id @default(cuid())
+  userId        String
+  purpose       AuthChallengePurpose
+  secretDigest  String
+  targetValue   String?
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  invalidatedAt DateTime?
+  attemptCount  Int                  @default(0)
+  maxAttempts   Int                  @default(1)
+  createdAt     DateTime             @default(now())
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt, consumedAt, invalidatedAt])
 }
 
 model Organization {
-  id            String             @id @default(cuid())
-  name          String
-  slug          String             @unique
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  archivedAt    DateTime?
+  id                 String               @id @default(cuid())
+  name               String
+  slug               String               @unique
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  archivedAt         DateTime?
   erasureRequestedAt DateTime?
-  erasedAt      DateTime?
-  memberships   Membership[]
-  sites         Site[]
-  verifications SiteVerification[]
-  scans         Scan[]
-  scannedPages  ScannedPage[]
-  issues        AccessibilityIssue[]
-  occurrences   IssueOccurrence[]
-  manualChecks  ManualCheck[]
-  subscriptions Subscription[]
-  stripeEvents  StripeEvent[]
-  auditLogs     AuditLog[]
-  artifacts     EvidenceArtifact[]
-  activeSessions Session[]         @relation("ActiveOrganization")
+  erasedAt           DateTime?
+  memberships        Membership[]
+  sites              Site[]
+  verifications      SiteVerification[]
+  scans              Scan[]
+  scannedPages       ScannedPage[]
+  issues             AccessibilityIssue[]
+  occurrences        IssueOccurrence[]
+  manualChecks       ManualCheck[]
+  subscriptions      Subscription[]
+  stripeEvents       StripeEvent[]
+  auditLogs          AuditLog[]
+  artifacts          EvidenceArtifact[]
+  activeSessions     Session[]            @relation("ActiveOrganization")
 
   @@index([archivedAt])
 }
@@ -171,27 +203,27 @@ model Membership {
 }
 
 model Site {
-  id                String               @id @default(cuid())
-  organizationId    String
-  name              String
-  origin            String
-  normalizedOrigin  String
-  status            SiteStatus           @default(pending_verification)
-  maxPages           Int                  @default(25)
-  maxDepth           Int                  @default(2)
-  verifiedAt         DateTime?
+  id                    String               @id @default(cuid())
+  organizationId        String
+  name                  String
+  origin                String
+  normalizedOrigin      String
+  status                SiteStatus           @default(pending_verification)
+  maxPages              Int                  @default(25)
+  maxDepth              Int                  @default(2)
+  verifiedAt            DateTime?
   verificationExpiresAt DateTime?
-  archivedAt         DateTime?
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
-  organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  verifications     SiteVerification[]
-  scans             Scan[]
-  pages             ScannedPage[]
-  issues            AccessibilityIssue[]
-  occurrences       IssueOccurrence[]
-  manualChecks      ManualCheck[]
-  artifacts         EvidenceArtifact[]
+  archivedAt            DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  organization          Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  verifications         SiteVerification[]
+  scans                 Scan[]
+  pages                 ScannedPage[]
+  issues                AccessibilityIssue[]
+  occurrences           IssueOccurrence[]
+  manualChecks          ManualCheck[]
+  artifacts             EvidenceArtifact[]
 
   @@unique([organizationId, normalizedOrigin])
   @@unique([id, organizationId])
@@ -220,47 +252,47 @@ model SiteVerification {
 }
 
 model Scan {
-  id               String        @id @default(cuid())
-  organizationId   String
-  siteId           String
-  idempotencyKey   String
-  trigger          ScanTrigger
-  status           ScanStatus    @default(queued)
-  configSnapshot   Json
-  createdAt        DateTime      @default(now())
-  queuedAt         DateTime      @default(now())
-  enqueuedAt       DateTime?
-  startedAt        DateTime?
-  finishedAt       DateTime?
-  completedAt      DateTime?
-  failedAt         DateTime?
-  cancelledAt      DateTime?
-  errorCode        String?
-  attemptCount     Int           @default(0)
-  leaseToken       String?
-  leaseExpiresAt   DateTime?
-  pagesScanned     Int           @default(0)
-  requestsMade     Int           @default(0)
-  scannerVersion   Int           @default(1)
-  fingerprintVersion Int         @default(1)
-  crawlScopeVersion Int          @default(1)
-  coverageComplete Boolean       @default(false)
-  pagesDiscovered  Int           @default(0)
-  pagesAttempted   Int           @default(0)
-  pagesCompleted   Int           @default(0)
-  pagesFailed      Int           @default(0)
-  budgetExhausted  Boolean       @default(false)
-  partialReason    String?
-  newIssues        Int           @default(0)
-  fixedIssues      Int           @default(0)
-  regressedIssues  Int           @default(0)
-  organization     Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  site             Site          @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  pages            ScannedPage[]
-  occurrences      IssueOccurrence[]
-  firstSeenIssues  AccessibilityIssue[] @relation("IssueFirstSeen")
-  lastSeenIssues   AccessibilityIssue[] @relation("IssueLastSeen")
-  artifacts        EvidenceArtifact[]
+  id                 String               @id @default(cuid())
+  organizationId     String
+  siteId             String
+  idempotencyKey     String
+  trigger            ScanTrigger
+  status             ScanStatus           @default(queued)
+  configSnapshot     Json
+  createdAt          DateTime             @default(now())
+  queuedAt           DateTime             @default(now())
+  enqueuedAt         DateTime?
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  completedAt        DateTime?
+  failedAt           DateTime?
+  cancelledAt        DateTime?
+  errorCode          String?
+  attemptCount       Int                  @default(0)
+  leaseToken         String?
+  leaseExpiresAt     DateTime?
+  pagesScanned       Int                  @default(0)
+  requestsMade       Int                  @default(0)
+  scannerVersion     Int                  @default(1)
+  fingerprintVersion Int                  @default(1)
+  crawlScopeVersion  Int                  @default(1)
+  coverageComplete   Boolean              @default(false)
+  pagesDiscovered    Int                  @default(0)
+  pagesAttempted     Int                  @default(0)
+  pagesCompleted     Int                  @default(0)
+  pagesFailed        Int                  @default(0)
+  budgetExhausted    Boolean              @default(false)
+  partialReason      String?
+  newIssues          Int                  @default(0)
+  fixedIssues        Int                  @default(0)
+  regressedIssues    Int                  @default(0)
+  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site               Site                 @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  pages              ScannedPage[]
+  occurrences        IssueOccurrence[]
+  firstSeenIssues    AccessibilityIssue[] @relation("IssueFirstSeen")
+  lastSeenIssues     AccessibilityIssue[] @relation("IssueLastSeen")
+  artifacts          EvidenceArtifact[]
 
   @@unique([id, organizationId])
   @@unique([id, siteId, organizationId])
@@ -273,69 +305,69 @@ model Scan {
 }
 
 model ScannedPage {
-  id             String            @id @default(cuid())
-  organizationId String
-  siteId         String
-  scanId         String
-  normalizedRoute String
-  finalUrl       String
-  httpStatus     Int?
-  durationMs     Int?
-  title          String?
-  outcome        PageScanStatus    @default(completed)
-  issueCount     Int               @default(0)
-  requestCount   Int               @default(0)
-  responseBytes  Int               @default(0)
-  failureCode    String?
-  startedAt      DateTime          @default(now())
-  completedAt    DateTime?
-  depth          Int               @default(0)
+  id                 String             @id @default(cuid())
+  organizationId     String
+  siteId             String
+  scanId             String
+  normalizedRoute    String
+  finalUrl           String
+  httpStatus         Int?
+  durationMs         Int?
+  title              String?
+  outcome            PageScanStatus     @default(completed)
+  issueCount         Int                @default(0)
+  requestCount       Int                @default(0)
+  responseBytes      Int                @default(0)
+  failureCode        String?
+  startedAt          DateTime           @default(now())
+  completedAt        DateTime?
+  depth              Int                @default(0)
   discoveryParentUrl String?
-  crawlKey       String?
-  createdAt      DateTime          @default(now())
-  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  site           Site              @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  scan           Scan              @relation(fields: [scanId, siteId, organizationId], references: [id, siteId, organizationId], onDelete: Cascade)
-  occurrences    IssueOccurrence[]
-  artifacts      EvidenceArtifact[]
+  crawlKey           String?
+  createdAt          DateTime           @default(now())
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site               Site               @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  scan               Scan               @relation(fields: [scanId, siteId, organizationId], references: [id, siteId, organizationId], onDelete: Cascade)
+  occurrences        IssueOccurrence[]
+  artifacts          EvidenceArtifact[]
 
   @@unique([scanId, normalizedRoute])
   @@unique([id, scanId, siteId, organizationId])
+  @@unique([scanId, crawlKey])
   @@index([organizationId, siteId, normalizedRoute])
   @@index([scanId, outcome, createdAt])
-  @@unique([scanId, crawlKey])
 }
 
 model AccessibilityIssue {
-  id                String            @id @default(cuid())
-  organizationId    String
-  siteId            String
-  fingerprintVersion Int              @default(1)
-  fingerprint       String
-  normalizedRoute   String
-  axeRuleId         String
-  impact            IssueImpact
-  title             String
-  description       String
-  helpUrl            String
-  axeTags            Json
-  status            IssueStatus       @default(open)
-  firstSeenScanId   String
-  lastSeenScanId    String
-  ignoredReason     String?
+  id                    String            @id @default(cuid())
+  organizationId        String
+  siteId                String
+  fingerprintVersion    Int               @default(1)
+  fingerprint           String
+  normalizedRoute       String
+  axeRuleId             String
+  impact                IssueImpact
+  title                 String
+  description           String
+  helpUrl               String
+  axeTags               Json
+  status                IssueStatus       @default(open)
+  firstSeenScanId       String
+  lastSeenScanId        String
+  ignoredReason         String?
   ignoredPreviousStatus IssueStatus?
-  firstSeenAt       DateTime          @default(now())
-  lastSeenAt        DateTime          @default(now())
-  fixedAt           DateTime?
-  regressedAt       DateTime?
-  ignoredAt         DateTime?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  site              Site              @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  firstSeenScan     Scan              @relation("IssueFirstSeen", fields: [firstSeenScanId, organizationId], references: [id, organizationId])
-  lastSeenScan      Scan              @relation("IssueLastSeen", fields: [lastSeenScanId, organizationId], references: [id, organizationId])
-  occurrences       IssueOccurrence[]
+  firstSeenAt           DateTime          @default(now())
+  lastSeenAt            DateTime          @default(now())
+  fixedAt               DateTime?
+  regressedAt           DateTime?
+  ignoredAt             DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  organization          Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site                  Site              @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  firstSeenScan         Scan              @relation("IssueFirstSeen", fields: [firstSeenScanId, organizationId], references: [id, organizationId])
+  lastSeenScan          Scan              @relation("IssueLastSeen", fields: [lastSeenScanId, organizationId], references: [id, organizationId])
+  occurrences           IssueOccurrence[]
 
   @@unique([siteId, fingerprintVersion, fingerprint])
   @@unique([id, siteId, organizationId])
@@ -371,29 +403,29 @@ model IssueOccurrence {
 }
 
 model EvidenceArtifact {
-  id             String         @id @default(cuid())
-  organizationId String
-  siteId         String
-  scanId         String
-  scannedPageId  String
-  artifactType   ArtifactType
-  status         ArtifactStatus @default(pending)
-  storageProvider String        @default("s3")
-  storageAlias   String         @default("evidence")
-  objectKey      String         @unique
-  contentType    String
-  byteSize       Int
-  checksumSha256 String
-  retentionUntil DateTime
+  id                  String         @id @default(cuid())
+  organizationId      String
+  siteId              String
+  scanId              String
+  scannedPageId       String
+  artifactType        ArtifactType
+  status              ArtifactStatus @default(pending)
+  storageProvider     String         @default("s3")
+  storageAlias        String         @default("evidence")
+  objectKey           String         @unique
+  contentType         String
+  byteSize            Int
+  checksumSha256      String
+  retentionUntil      DateTime
   deletionAttemptedAt DateTime?
-  deletedAt      DateTime?
-  failureCode    String?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  site           Site           @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  scan           Scan           @relation(fields: [scanId, siteId, organizationId], references: [id, siteId, organizationId], onDelete: Cascade)
-  scannedPage    ScannedPage    @relation(fields: [scannedPageId, scanId, siteId, organizationId], references: [id, scanId, siteId, organizationId], onDelete: Cascade)
+  deletedAt           DateTime?
+  failureCode         String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  organization        Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site                Site           @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  scan                Scan           @relation(fields: [scanId, siteId, organizationId], references: [id, siteId, organizationId], onDelete: Cascade)
+  scannedPage         ScannedPage    @relation(fields: [scannedPageId, scanId, siteId, organizationId], references: [id, scanId, siteId, organizationId], onDelete: Cascade)
 
   @@unique([scannedPageId, artifactType])
   @@index([organizationId, status, createdAt])
@@ -403,23 +435,23 @@ model EvidenceArtifact {
 }
 
 model ManualCheck {
-  id             String            @id @default(cuid())
-  organizationId String
-  siteId         String
-  checkKey       String
-  checklistVersion Int            @default(1)
-  category       String            @default("general")
-  title          String
-  guidance       String
-  status         ManualCheckStatus @default(not_started)
-  assigneeId     String?
-  notes          String?
-  reviewedAt     DateTime?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  site           Site              @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  assignee       User?             @relation("ManualCheckAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  id               String            @id @default(cuid())
+  organizationId   String
+  siteId           String
+  checkKey         String
+  checklistVersion Int               @default(1)
+  category         String            @default("general")
+  title            String
+  guidance         String
+  status           ManualCheckStatus @default(not_started)
+  assigneeId       String?
+  notes            String?
+  reviewedAt       DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site             Site              @relation(fields: [siteId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  assignee         User?             @relation("ManualCheckAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
 
   @@unique([siteId, checkKey])
   @@index([organizationId, siteId, status])
@@ -451,31 +483,31 @@ model Subscription {
 }
 
 model StripeEvent {
-  id               String        @id @default(cuid())
-  stripeEventId    String        @unique
-  eventType        String
-  eventCreatedAt   DateTime
-  payloadSha256    String
-  organizationId  String?
-  processedAt      DateTime      @default(now())
-  organization     Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  id             String        @id @default(cuid())
+  stripeEventId  String        @unique
+  eventType      String
+  eventCreatedAt DateTime
+  payloadSha256  String
+  organizationId String?
+  processedAt    DateTime      @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, processedAt])
   @@index([eventType, eventCreatedAt])
 }
 
 model AuditLog {
-  id             String       @id @default(cuid())
-  organizationId String
+  id             String        @id @default(cuid())
+  organizationId String?
   actorUserId    String?
   action         String
   targetType     String
   targetId       String?
   metadata       Json?
   correlationId  String
-  createdAt      DateTime     @default(now())
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  actor          User?        @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor          User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, createdAt])
   @@index([actorUserId, createdAt])

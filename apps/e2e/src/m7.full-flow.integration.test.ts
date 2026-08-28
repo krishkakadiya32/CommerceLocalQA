@@ -104,6 +104,7 @@ describe.skipIf(!enabled)(
 
     beforeAll(async () => {
       process.env.NODE_ENV = 'test';
+      process.env.AUTH_REQUIRE_EMAIL_VERIFICATION = 'false';
       process.env.WEB_ORIGIN = WEB_ORIGIN;
       process.env.DATABASE_URL ??=
         'postgresql://accesspulse:accesspulse_local_only@localhost:5432/accesspulse?schema=public';

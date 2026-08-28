@@ -1,5 +1,11 @@
 # AccessPulse data model
 
+## Account-security additions
+
+`User` includes nullable `emailVerifiedAt`, normalized unique `phoneNumber`, nullable `phoneVerifiedAt`, nullable `passwordChangedAt`, and `emailVerificationRequired`. Existing pre-migration users receive `emailVerificationRequired=false`; new users default to `true` and cannot enter product/tenant APIs before email verification.
+
+`AuthChallenge` belongs to one User and records a controlled purpose, HMAC digest, optional normalized target, UTC expiry/consumption/invalidation timestamps, and bounded attempts. Raw secrets are never fields. `AuditLog.organizationId` is nullable so pre-organization account-security events can be recorded without inventing tenant ownership; tenant audit reads remain organization-scoped.
+
 ## Tenancy rule
 
 Every tenant-owned row belongs to an `Organization` directly or through a mandatory parent. Globally identified records are still queried through organization scope. All timestamps are UTC.

@@ -1,5 +1,14 @@
 # AccessPulse security model
 
+## Account verification and recovery
+
+- Email verification/reset secrets use 256 bits of randomness. Mobile OTPs use cryptographically secure uniform six-digit generation. Only purpose-bound HMAC digests are persisted.
+- Email tokens are single-use and expire after 60 minutes by default. OTPs expire after 10 minutes, permit five failures, and are invalidated when superseded.
+- Redis actor/IP limits and per-account database cooldowns constrain resend abuse. Forgot-password responses are identical for known and unknown addresses.
+- Email changes require the current password and retain the old address until verification. Email change and password reset revoke all sessions; password change preserves the current session and revokes the rest.
+- Profile/session responses never include password hashes, challenge digests, raw tokens, OTPs, or session tokens. Delivery bodies are never logged and no production endpoint exposes development captures.
+- Verification/reset links are built only from configured `WEB_ORIGIN`, preventing caller-controlled redirects.
+
 ## Non-negotiable controls
 
 Never weaken SSRF or tenant-isolation controls to make a test pass. Public-page scanning only: do not submit forms, authenticate to sites, retain passwords, or crawl private account areas.

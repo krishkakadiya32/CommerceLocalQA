@@ -92,7 +92,15 @@ export class SessionService {
         id: true,
         activeOrganizationId: true,
         lastUsedAt: true,
-        user: { select: { id: true, email: true, displayName: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            displayName: true,
+            emailVerifiedAt: true,
+            emailVerificationRequired: true,
+          },
+        },
       },
     });
     if (!session) throw this.unauthorized();
@@ -109,6 +117,8 @@ export class SessionService {
       userId: session.user.id,
       email: session.user.email,
       displayName: session.user.displayName,
+      emailVerifiedAt: session.user.emailVerifiedAt,
+      emailVerificationRequired: session.user.emailVerificationRequired,
       activeOrganizationId: session.activeOrganizationId,
     };
   }

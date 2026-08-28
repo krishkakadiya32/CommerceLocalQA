@@ -6,10 +6,19 @@ import type { AuthContext } from '../common/request-context.js';
 import { DatabaseService } from '../database/database.service.js';
 import { PasswordHasherService } from './password-hasher.service.js';
 import { SessionService } from './session.service.js';
+import { AccountSecurityService } from './account-security.service.js';
+import { APP_ENVIRONMENT, type AppEnvironment } from '../config.js';
+import { Inject } from '@nestjs/common';
 
 interface AuthResult {
   token: string;
-  user: { id: string; email: string; displayName: string | null };
+  user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+    emailVerifiedAt: Date | null;
+    emailVerificationRequired: boolean;
+  };
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -24,6 +33,8 @@ export class AuthService {
     private readonly database: DatabaseService,
     private readonly passwordHasher: PasswordHasherService,
     private readonly sessions: SessionService,
+    private readonly accountSecurity: AccountSecurityService,
+    @Inject(APP_ENVIRONMENT) private readonly environment: AppEnvironment,
   ) {
     this.dummyHash = this.passwordHasher.hash('AccessPulse timing-only password');
   }
@@ -36,17 +47,27 @@ export class AuthService {
           email: input.email,
           passwordHash,
           displayName: input.displayName ?? null,
+          emailVerificationRequired: this.environment.AUTH_REQUIRE_EMAIL_VERIFICATION,
         },
-        select: { id: true, email: true, displayName: true },
+        select: {
+          id: true,
+          email: true,
+          displayName: true,
+          emailVerifiedAt: true,
+          emailVerificationRequired: true,
+        },
       });
       const session = await this.sessions.create(user.id);
+      if (user.emailVerificationRequired) {
+        await this.accountSecurity.requestInitialEmailVerification(user.id, user.email);
+      }
       return { token: session.token, user };
     } catch (error) {
       if (isUniqueConstraintError(error)) {
         throw new AppException(409, {
-          code: 'ACCOUNT_EXISTS',
-          title: 'Account already exists',
-          detail: 'An account with that email already exists.',
+          code: 'ACCOUNT_DETAILS_UNAVAILABLE',
+          title: 'Account details unavailable',
+          detail: 'Those account details cannot be used.',
         });
       }
       throw error;
@@ -56,7 +77,14 @@ export class AuthService {
   async signIn(input: SignInInput): Promise<AuthResult> {
     const user = await this.database.client.user.findUnique({
       where: { email: input.email },
-      select: { id: true, email: true, displayName: true, passwordHash: true },
+      select: {
+        id: true,
+        email: true,
+        displayName: true,
+        passwordHash: true,
+        emailVerifiedAt: true,
+        emailVerificationRequired: true,
+      },
     });
     const valid = await this.passwordHasher.verify(
       input.password,
@@ -72,7 +100,13 @@ export class AuthService {
     const session = await this.sessions.create(user.id);
     return {
       token: session.token,
-      user: { id: user.id, email: user.email, displayName: user.displayName },
+      user: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        emailVerifiedAt: user.emailVerifiedAt,
+        emailVerificationRequired: user.emailVerificationRequired,
+      },
     };
   }
 
@@ -91,7 +125,13 @@ export class AuthService {
       ? auth.activeOrganizationId
       : null;
     return {
-      user: { id: auth.userId, email: auth.email, displayName: auth.displayName },
+      user: {
+        id: auth.userId,
+        email: auth.email,
+        displayName: auth.displayName,
+        emailVerifiedAt: auth.emailVerifiedAt,
+        emailVerificationRequired: auth.emailVerificationRequired,
+      },
       activeOrganizationId,
       organizations,
     };

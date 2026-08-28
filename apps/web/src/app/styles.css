@@ -184,6 +184,53 @@ h2 {
   display: flex;
   gap: 1rem;
 }
+.user-menu details {
+  position: relative;
+}
+.user-menu summary {
+  cursor: pointer;
+  font-weight: 750;
+  padding: 0.55rem;
+}
+.user-menu nav {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  box-shadow: 0 14px 35px rgb(25 48 37 / 16%);
+  display: grid;
+  min-width: 190px;
+  padding: 0.5rem;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 20;
+}
+.user-menu nav button,
+.user-menu nav a {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  text-decoration: none;
+}
+.user-menu nav button:hover,
+.user-menu nav a:hover {
+  background: var(--paper);
+}
+.account-settings {
+  margin: 0 auto;
+  max-width: 960px;
+  width: 100%;
+}
+.account-settings .card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  margin-bottom: 1.25rem;
+  padding: 1.5rem;
+}
 .secondary-button {
   background: transparent;
   border: 1px solid var(--line);
