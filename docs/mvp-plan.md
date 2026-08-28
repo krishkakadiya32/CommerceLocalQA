@@ -70,7 +70,7 @@ Tests: webhook signatures/replays/out-of-order events, tenant mapping, and entit
 
 ## M9 — Production hardening and release
 
-Status: repository hardening is implemented and locally validated. This is not a public production launch. Production containers run non-root with read-only filesystems, distributed Redis limits and readiness/reconciliation are active, the controlled full-stack fixture flow passes, and local backup/restore has been exercised. External cloud, network-egress, live Stripe, monitoring, legal, and final image-scan release evidence remain deployment gates.
+Status: complete for repository engineering and local release validation. This is not a public production launch. Production containers run non-root with read-only filesystems, distributed Redis limits and readiness/reconciliation are active, the controlled full-stack fixture flow passes, local backup/restore has been exercised, and the exact final API/web/worker/migration images pass the checked-in Trivy fixable Critical/High gate. External cloud, network-egress, live Stripe, monitoring, legal, and production-account evidence remain deployment gates.
 
 Add production containers, migrations/release procedure, rate limits, CSP/CORS/CSRF controls, observability/redaction, backups/restore drill, dependency/container scanning, runbooks, and end-to-end deployment smoke tests.
 

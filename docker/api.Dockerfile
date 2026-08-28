@@ -11,6 +11,10 @@ RUN pnpm --filter @accesspulse/api deploy --prod --legacy /out/api
 RUN pnpm --filter @accesspulse/db deploy --prod --legacy /out/internal/db && \
     pnpm --filter @accesspulse/shared deploy --prod --legacy /out/internal/shared && \
     pnpm --filter @accesspulse/storage deploy --prod --legacy /out/internal/storage
+RUN pnpm --filter @accesspulse/db deploy --prod --legacy /out/migrate && \
+    cp pnpm-workspace.yaml /out/migrate/ && \
+    pnpm --dir /out/migrate add --workspace-root --prod --allow-build=prisma --allow-build=@prisma/engines prisma@7.9.1 dotenv@17.4.2 && \
+    cp -R packages/db/prisma packages/db/prisma.config.ts /out/migrate/
 RUN rm -f /out/api/node_modules/@accesspulse/db /out/api/node_modules/@accesspulse/shared /out/api/node_modules/@accesspulse/storage && \
     mkdir -p /out/api/node_modules/@accesspulse/db /out/api/node_modules/@accesspulse/shared /out/api/node_modules/@accesspulse/storage && \
     cp packages/db/package.json /out/api/node_modules/@accesspulse/db/ && \
@@ -23,9 +27,17 @@ RUN rm -f /out/api/node_modules/@accesspulse/db /out/api/node_modules/@accesspul
     cp -R packages/storage/dist /out/api/node_modules/@accesspulse/storage/ && \
     cp -R /out/internal/storage/node_modules /out/api/node_modules/@accesspulse/storage/
 
-FROM build AS migrate
-WORKDIR /workspace/packages/db
-CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
+FROM node:22.22.0-bookworm-slim AS migrate
+ENV NODE_ENV=production
+WORKDIR /migration
+COPY --from=build --chown=node:node /out/migrate/ ./
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && \
+    apt-get upgrade -y && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /var/lib/apt/lists/*
+USER node
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
 
 FROM node:22.22.0-bookworm-slim AS runtime
 ENV NODE_ENV=production

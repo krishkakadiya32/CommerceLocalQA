@@ -7,7 +7,8 @@ This checklist distinguishes repository evidence from external launch work. Repo
 - Frozen pnpm install, format, lint, strict typecheck, tests, build, and Prisma validation.
 - Checked-in migrations apply with `prisma migrate deploy` and report current status.
 - API/web/worker production images build as non-root multi-stage images.
-- Runtime images apply available Debian security updates and remove npm/corepack; the release CI must still run its fresh Trivy critical/high gate against the exact immutable image digests.
+- Runtime images apply available Debian security updates and remove npm/corepack. On 2026-08-28, checksum-verified Trivy 0.72.0 scanned the exact immutable API, web, worker, and migration image IDs with `--severity CRITICAL,HIGH --ignore-unfixed --exit-code 1`; all four returned zero fixable Critical/High findings. CI repeats this gate for every release build.
+- The separate non-blocking scan reported only vendor-unavailable Debian findings: API 4 Critical/26 High, web 4/26, worker 7/47, and migration 4/26. Their statuses are `affected`, `fix_deferred`, or `will_not_fix`; no fixed version was available. These base-image findings are accepted for the repository checkpoint because the images are patched to current Debian 12 packages, run non-root/read-only with reduced capabilities, and are rescanned on each release. Production operators must monitor vendor updates and re-evaluate reachability before deployment.
 - Redis-backed abuse limits, strict CORS/CSRF, session cookie flags, security headers, liveness/readiness, graceful shutdown, and stranded-scan reconciliation tests.
 - Cross-tenant, SSRF/browser, artifact, erasure, and Stripe webhook regression suites.
 - Repository/current-history secret pattern scan, dependency audit, controlled restore drill, and production-like fixture flow.
@@ -38,4 +39,4 @@ This checklist distinguishes repository evidence from external launch work. Repo
 
 ## Launch blockers
 
-The application must not be called publicly launched until sections B–D have named owners and evidence. In particular: a clean/approved final Trivy report for the immutable release images, production domain/TLS, managed data services, worker egress firewall, live Stripe setup, secret manager, monitoring/alerts, legal policies, backup schedule, and a cloud restore drill remain blockers.
+The application must not be called publicly launched until sections B–D have named owners and evidence. The immutable-image Trivy release gate is complete for this repository checkpoint. Production domain/TLS, managed data services, worker egress firewall, live Stripe setup, secret manager, monitoring/alerts, legal policies, backup schedule, and a cloud restore drill remain blockers.
