@@ -20,6 +20,7 @@ This checklist distinguishes repository evidence from external launch work. Repo
 - Error monitoring/log/metric sink credentials and tested alert delivery.
 - DNS provider and TLS certificate/proxy credentials.
 - Production email and SMS gateway accounts, secret-managed API credentials, verified sending domain/address, approved SMS sender identity, and real delivery acceptance tests.
+- Confirm `MESSAGE_DELIVERY_MODE=http`; production configuration validation rejects memory delivery.
 
 ## C. Requires cloud or network configuration
 

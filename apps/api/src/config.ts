@@ -63,6 +63,7 @@ export const appEnvironmentSchema = z
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(15).max(240).default(60),
     PHONE_OTP_TTL_MINUTES: z.coerce.number().int().min(5).max(15).default(10),
     AUTH_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(30).max(3600).default(60),
+    MESSAGE_DELIVERY_MODE: z.enum(['memory', 'http']).default('memory'),
     EMAIL_DELIVERY_URL: z.string().default(''),
     EMAIL_DELIVERY_TOKEN: z.string().default(''),
     EMAIL_FROM: z.string().default(''),
@@ -71,6 +72,39 @@ export const appEnvironmentSchema = z
     SMS_FROM: z.string().default(''),
   })
   .superRefine((environment, context) => {
+    if (environment.NODE_ENV === 'production' && environment.MESSAGE_DELIVERY_MODE !== 'http') {
+      context.addIssue({
+        code: 'custom',
+        path: ['MESSAGE_DELIVERY_MODE'],
+        message: 'must be http in production',
+      });
+    }
+    if (environment.MESSAGE_DELIVERY_MODE === 'http') {
+      for (const [invalid, path, message] of [
+        [environment.EMAIL_DELIVERY_URL.length === 0, 'EMAIL_DELIVERY_URL', 'is required'],
+        [environment.EMAIL_DELIVERY_TOKEN.length === 0, 'EMAIL_DELIVERY_TOKEN', 'is required'],
+        [environment.EMAIL_FROM.length === 0, 'EMAIL_FROM', 'is required'],
+        [environment.SMS_DELIVERY_URL.length === 0, 'SMS_DELIVERY_URL', 'is required'],
+        [environment.SMS_DELIVERY_TOKEN.length === 0, 'SMS_DELIVERY_TOKEN', 'is required'],
+        [environment.SMS_FROM.length === 0, 'SMS_FROM', 'is required'],
+      ] as const) {
+        if (invalid) context.addIssue({ code: 'custom', path: [path], message });
+      }
+      for (const [path, value] of [
+        ['EMAIL_DELIVERY_URL', environment.EMAIL_DELIVERY_URL],
+        ['SMS_DELIVERY_URL', environment.SMS_DELIVERY_URL],
+      ] as const) {
+        if (value) {
+          try {
+            if (new URL(value).protocol !== 'https:') {
+              context.addIssue({ code: 'custom', path: [path], message: 'must use HTTPS' });
+            }
+          } catch {
+            context.addIssue({ code: 'custom', path: [path], message: 'must be a valid URL' });
+          }
+        }
+      }
+    }
     if (environment.NODE_ENV !== 'production') return;
     const insecureValues: Array<[boolean, keyof typeof environment, string]> = [
       [environment.SESSION_SECRET.length < 32, 'SESSION_SECRET', 'must be at least 32 characters'],
@@ -115,23 +149,9 @@ export const appEnvironmentSchema = z
         'AUTH_REQUIRE_EMAIL_VERIFICATION',
         'must be true',
       ],
-      [environment.EMAIL_DELIVERY_URL.length === 0, 'EMAIL_DELIVERY_URL', 'is required'],
-      [environment.EMAIL_DELIVERY_TOKEN.length === 0, 'EMAIL_DELIVERY_TOKEN', 'is required'],
-      [environment.EMAIL_FROM.length === 0, 'EMAIL_FROM', 'is required'],
-      [environment.SMS_DELIVERY_URL.length === 0, 'SMS_DELIVERY_URL', 'is required'],
-      [environment.SMS_DELIVERY_TOKEN.length === 0, 'SMS_DELIVERY_TOKEN', 'is required'],
-      [environment.SMS_FROM.length === 0, 'SMS_FROM', 'is required'],
     ];
     for (const [invalid, path, message] of insecureValues) {
       if (invalid) context.addIssue({ code: 'custom', path: [path], message });
-    }
-    for (const [path, value] of [
-      ['EMAIL_DELIVERY_URL', environment.EMAIL_DELIVERY_URL],
-      ['SMS_DELIVERY_URL', environment.SMS_DELIVERY_URL],
-    ] as const) {
-      if (value && new URL(value).protocol !== 'https:') {
-        context.addIssue({ code: 'custom', path: [path], message: 'must use HTTPS in production' });
-      }
     }
     if (!/^sk_(test|live)_/.test(environment.STRIPE_SECRET_KEY)) {
       context.addIssue({

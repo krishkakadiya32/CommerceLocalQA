@@ -62,7 +62,11 @@ async function sendJson(url: string, token: string, body: object): Promise<void>
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'user-agent': 'AccessPulse/1.0',
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
@@ -82,12 +86,12 @@ function unavailable(): AppException {
 
 export const memoryDeliverySender = new MemoryDeliverySender();
 export function createEmailSender(environment: AppEnvironment): EmailSender {
-  return environment.NODE_ENV === 'production'
+  return environment.MESSAGE_DELIVERY_MODE === 'http'
     ? new HttpEmailSender(environment)
     : memoryDeliverySender;
 }
 export function createSmsSender(environment: AppEnvironment): SmsSender {
-  return environment.NODE_ENV === 'production'
+  return environment.MESSAGE_DELIVERY_MODE === 'http'
     ? new HttpSmsSender(environment)
     : memoryDeliverySender;
 }

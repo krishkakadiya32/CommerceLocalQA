@@ -10,7 +10,7 @@ This repository implements M0 through M9, including secure orchestration, bounde
 
 New accounts receive a limited session and must verify email before organization or product APIs are available. Development and tests use an in-memory delivery adapter that has no HTTP token/OTP inspection endpoint and is never registered in production. Production startup requires HTTPS email/SMS gateway URLs, bearer credentials, sender identities, and a separate 32+ character `AUTH_CHALLENGE_SECRET`; see `.env.production.example`.
 
-The provider-neutral gateway contract is a server-to-server JSON `POST`: email receives `{from,to,subject,text}` and SMS receives `{from,to,text}`. Provider domain/sender verification and real delivery acceptance are external deployment requirements. Verification links expire after 60 minutes by default; mobile OTPs expire after 10 minutes and permit five failed attempts.
+The provider-neutral gateway contract is a server-to-server JSON `POST`: email receives `{from,to,subject,text}` and SMS receives `{from,to,text}`. Requests use Bearer authorization, `application/json`, `User-Agent: AccessPulse/1.0`, and a ten-second timeout. Development/test defaults to `MESSAGE_DELIVERY_MODE=memory`; set it explicitly to `http` with all gateway settings to exercise real delivery locally. Production rejects memory mode. Provider domain/sender verification and real delivery acceptance are external deployment requirements. Verification links expire after 60 minutes by default; mobile OTPs expire after 10 minutes and permit five failed attempts.
 
 ## Prerequisites
 

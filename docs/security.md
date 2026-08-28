@@ -8,6 +8,7 @@
 - Email changes require the current password and retain the old address until verification. Email change and password reset revoke all sessions; password change preserves the current session and revokes the rest.
 - Profile/session responses never include password hashes, challenge digests, raw tokens, OTPs, or session tokens. Delivery bodies are never logged and no production endpoint exposes development captures.
 - Verification/reset links are built only from configured `WEB_ORIGIN`, preventing caller-controlled redirects.
+- Message delivery defaults to process-local memory capture outside production, but developers may explicitly select `MESSAGE_DELIVERY_MODE=http` for real-provider testing. Production startup requires HTTP mode and complete HTTPS provider configuration; memory delivery is rejected. HTTP requests retain Bearer authorization, JSON content type, a stable `AccessPulse/1.0` User-Agent, and a ten-second timeout. Provider errors remain generic and message secrets are never logged.
 
 ## Non-negotiable controls
 
