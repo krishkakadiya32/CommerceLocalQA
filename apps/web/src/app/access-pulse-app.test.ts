@@ -75,6 +75,8 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('Organization / Team');
     expect(source).toContain('role="dialog"');
     expect(source).toContain('aria-modal="true"');
+    expect(source).toContain('returnFocusRef');
+    expect(source).toContain("event.key === 'Escape'");
     expect(source).not.toContain('window.confirm');
     expect(source).not.toContain('window.prompt');
   });
@@ -84,6 +86,21 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('Human workflow');
     expect(source).toContain('never marked');
     expect(source).toContain('does not create a compliance');
+    expect(source).toContain('manual-review-groups');
+    expect(source).toContain('No manual review has been loaded yet');
+  });
+
+  it('keeps Evidence discoverable with an honest empty state', () => {
+    expect(source).toContain('Screenshot evidence');
+    expect(source).toContain('No screenshot evidence available');
+    expect(source).toContain('Private, retained screenshots');
+    expect(source).toContain('never replace');
+  });
+
+  it('prevents duplicate authentication submissions while requests are pending', () => {
+    expect(source).toContain('authSubmittingRef.current');
+    expect(source).toContain('aria-busy={authSubmitting}');
+    expect(source).toContain('Please wait…');
   });
 
   it('includes visible focus, responsive navigation, and reduced-motion safeguards', () => {

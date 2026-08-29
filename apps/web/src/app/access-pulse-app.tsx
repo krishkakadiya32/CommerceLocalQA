@@ -316,6 +316,24 @@ function ConfirmationDialog({
   onConfirm: (confirmation?: string) => void;
 }) {
   const [confirmation, setConfirmation] = useState('');
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!intent) return;
+    returnFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => {
+      dialogRef.current
+        ?.querySelector<HTMLElement>('input, button:not(:disabled), select, textarea, a[href]')
+        ?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      returnFocusRef.current?.focus();
+    };
+  }, [intent]);
+
   if (!intent) return null;
   const typed = intent.kind === 'erase-organization';
   function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -344,6 +362,7 @@ function ConfirmationDialog({
   return (
     <div className="modal-backdrop" role="presentation">
       <section
+        ref={dialogRef}
         className="confirmation-dialog"
         role="dialog"
         aria-modal="true"
@@ -469,12 +488,24 @@ export function AccessPulseApp() {
   const [confirmationIntent, setConfirmationIntent] = useState<ConfirmationIntent | null>(null);
   const [confirmationBusy, setConfirmationBusy] = useState(false);
   const [copyConfirmed, setCopyConfirmed] = useState(false);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const authSubmittingRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeRole = session?.organizations.find(
     ({ organization }) => organization.id === session.activeOrganizationId,
   )?.role;
   const canManageWorkspace = activeRole === 'owner' || activeRole === 'admin';
+  const manualCheckGroups = manualChecks
+    ? Object.entries(
+        manualChecks.checks.reduce<Record<string, ManualCheckPayload[]>>((groups, check) => {
+          (groups[check.category] ??= []).push(check);
+          return groups;
+        }, {}),
+      )
+    : [];
+  const evidencePages =
+    latestScanDetail?.pages?.filter((page) => (page.artifacts?.length ?? 0) > 0) ?? [];
 
   const loadWorkspace = useCallback(async (payload: SessionPayload) => {
     setSession(payload);
@@ -645,10 +676,13 @@ export function AccessPulseApp() {
 
   async function submitAuthentication(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (authSubmittingRef.current) return;
+    authSubmittingRef.current = true;
+    setAuthSubmitting(true);
     setError(null);
     const form = new FormData(event.currentTarget);
-    if (mode === 'forgot') {
-      try {
+    try {
+      if (mode === 'forgot') {
         await apiRequest('/v1/auth/forgot-password', {
           method: 'POST',
           body: JSON.stringify({ email: formText(form, 'email') }),
@@ -656,13 +690,9 @@ export function AccessPulseApp() {
         setAccountMessage(
           'If an account exists for that email, password reset instructions have been sent.',
         );
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'The request could not be completed.');
+        return;
       }
-      return;
-    }
-    if (mode === 'reset' && resetLink) {
-      try {
+      if (mode === 'reset' && resetLink) {
         await apiRequest('/v1/auth/reset-password', {
           method: 'POST',
           body: JSON.stringify({
@@ -675,26 +705,29 @@ export function AccessPulseApp() {
         setAccountMessage('Password reset successfully. Sign in with your new password.');
         setMode('signin');
         setResetLink(null);
-      } catch (caught) {
-        setError(
-          caught instanceof Error ? caught.message : 'The reset link is invalid or expired.',
-        );
+        return;
       }
-      return;
-    }
-    const payload = {
-      email: formText(form, 'email'),
-      password: formText(form, 'password'),
-      ...(mode === 'signup' ? { displayName: formText(form, 'displayName') } : {}),
-    };
-    try {
+      const payload = {
+        email: formText(form, 'email'),
+        password: formText(form, 'password'),
+        ...(mode === 'signup' ? { displayName: formText(form, 'displayName') } : {}),
+      };
       await apiRequest(`/v1/auth/${mode === 'signup' ? 'signup' : 'login'}`, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       await refreshSession();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Authentication failed.');
+      const fallback =
+        mode === 'forgot'
+          ? 'The request could not be completed.'
+          : mode === 'reset'
+            ? 'The reset link is invalid or expired.'
+            : 'Authentication failed.';
+      setError(caught instanceof Error ? caught.message : fallback);
+    } finally {
+      authSubmittingRef.current = false;
+      setAuthSubmitting(false);
     }
   }
 
@@ -1018,7 +1051,7 @@ export function AccessPulseApp() {
     }
   }
 
-  async function eraseActiveOrganization(): Promise<void> {
+  function eraseActiveOrganization(): void {
     setConfirmationIntent({
       kind: 'erase-organization',
       title: 'Permanently erase organization data?',
@@ -1114,7 +1147,7 @@ export function AccessPulseApp() {
     }
   }
 
-  async function archiveSite(): Promise<void> {
+  function archiveSite(): void {
     if (!selectedSite) return;
     setConfirmationIntent({
       kind: 'archive-site',
@@ -1312,25 +1345,27 @@ export function AccessPulseApp() {
                 />
               </label>
             ) : null}
-            <button type="submit">
-              {mode === 'signup'
-                ? 'Create account'
-                : mode === 'forgot'
-                  ? 'Send reset instructions'
-                  : mode === 'reset'
-                    ? 'Reset password'
-                    : 'Sign in'}
+            <button type="submit" disabled={authSubmitting} aria-busy={authSubmitting}>
+              {authSubmitting
+                ? 'Please wait…'
+                : mode === 'signup'
+                  ? 'Create account'
+                  : mode === 'forgot'
+                    ? 'Send reset instructions'
+                    : mode === 'reset'
+                      ? 'Reset password'
+                      : 'Sign in'}
             </button>
           </form>
           {mode === 'signin' ? (
-            <>
+            <div className="auth-secondary-actions">
               <button className="text-button" type="button" onClick={() => setMode('forgot')}>
                 Forgot password?
               </button>
               <button className="text-button" type="button" onClick={() => setMode('signup')}>
                 New to AccessPulse? Create an account
               </button>
-            </>
+            </div>
           ) : (
             <button className="text-button" type="button" onClick={() => setMode('signin')}>
               Back to sign in
@@ -1740,35 +1775,35 @@ export function AccessPulseApp() {
             <span>AccessPulse</span>
           </a>
           <nav className="primary-nav" aria-label="Primary navigation">
-            <a href="#overview">
+            <a href="#overview" aria-label="Overview">
               <AppIcon name="overview" />
               <span>Overview</span>
             </a>
-            <a href="#sites">
+            <a href="#sites" aria-label="Sites">
               <AppIcon name="sites" />
               <span>Sites</span>
             </a>
-            <a href="#scans">
+            <a href="#scans" aria-label="Scans">
               <AppIcon name="scans" />
               <span>Scans</span>
             </a>
-            <a href="#issues">
+            <a href="#issues" aria-label="Issues">
               <AppIcon name="issues" />
               <span>Issues</span>
             </a>
-            <a href="#manual-review">
+            <a href="#manual-review" aria-label="Manual Review">
               <AppIcon name="review" />
               <span>Manual Review</span>
             </a>
-            <a href="#evidence">
+            <a href="#evidence" aria-label="Evidence">
               <AppIcon name="evidence" />
               <span>Evidence</span>
             </a>
-            <a href="#billing">
+            <a href="#billing" aria-label="Billing">
               <AppIcon name="billing" />
               <span>Billing</span>
             </a>
-            <a href="#organization">
+            <a href="#organization" aria-label="Organization / Team">
               <AppIcon name="organization" />
               <span>Organization / Team</span>
             </a>
@@ -1926,6 +1961,14 @@ export function AccessPulseApp() {
                     <strong>{dashboard.sitesWithRegressions}</strong>
                     <span>Sites with regressions</span>
                   </article>
+                  {selectedSite && siteDashboard ? (
+                    <article className="metric-progress">
+                      <strong>
+                        {siteDashboard.manualReview.reviewed}/{siteDashboard.manualReview.total}
+                      </strong>
+                      <span>Manual checks reviewed for {selectedSite.name}</span>
+                    </article>
+                  ) : null}
                 </div>
                 {billing ? (
                   <section
@@ -2311,7 +2354,16 @@ export function AccessPulseApp() {
                         </p>
                       ) : null}
                       {scans.length === 0 ? (
-                        <p>No crawl scan history yet.</p>
+                        <div className="empty-state compact-empty scan-empty">
+                          <span className="empty-state-icon" aria-hidden="true">
+                            <AppIcon name="scans" />
+                          </span>
+                          <strong>No scan history yet</strong>
+                          <p>
+                            Once ownership is verified, run a bounded scan to create a reliable
+                            monitoring baseline.
+                          </p>
+                        </div>
                       ) : (
                         <ul className="scan-history">
                           {scans.map((scan) => (
@@ -2368,7 +2420,7 @@ export function AccessPulseApp() {
                           </button>
                         </div>
                       ) : null}
-                      {latestScanDetail?.pages.some((page) => page.occurrences?.length) ? (
+                      {latestScanDetail?.pages?.some((page) => page.occurrences?.length) ? (
                         <div className="issue-summary">
                           <h4>Latest automated findings</h4>
                           <ul>
@@ -2389,11 +2441,7 @@ export function AccessPulseApp() {
                         <p>No axe-core violations were detected on the completed crawl pages.</p>
                       ) : null}
                       {latestScanDetail ? (
-                        <section
-                          className="detail-panel"
-                          id="evidence"
-                          aria-labelledby="scan-detail-title"
-                        >
+                        <section className="detail-panel" aria-labelledby="scan-detail-title">
                           <h4 id="scan-detail-title">Selected scan detail</h4>
                           <p>
                             <span className={`status status-${latestScanDetail.status}`}>
@@ -2436,6 +2484,67 @@ export function AccessPulseApp() {
                         </section>
                       ) : null}
                     </div>
+                    <section
+                      className="scan-box evidence-panel"
+                      id="evidence"
+                      aria-labelledby="evidence-title"
+                    >
+                      <div>
+                        <div>
+                          <p className="eyebrow">Reproducible context</p>
+                          <h3 id="evidence-title">Screenshot evidence</h3>
+                          <p>
+                            Private, retained screenshots support investigation but never replace
+                            the text evidence or knowledgeable human review.
+                          </p>
+                        </div>
+                        <span
+                          className="evidence-count"
+                          aria-label={`${evidencePages.length} pages with evidence`}
+                        >
+                          {evidencePages.length} {evidencePages.length === 1 ? 'page' : 'pages'}
+                        </span>
+                      </div>
+                      {evidencePages.length ? (
+                        <ul className="evidence-gallery" aria-label="Latest screenshot evidence">
+                          {evidencePages.map((page) =>
+                            (page.artifacts ?? []).map((artifact) => (
+                              <li key={artifact.id}>
+                                <span className="evidence-preview" aria-hidden="true">
+                                  <AppIcon name="evidence" />
+                                </span>
+                                <div>
+                                  <strong>{page.normalizedRoute}</strong>
+                                  <small>
+                                    {Math.max(1, Math.round(artifact.byteSize / 1024))} KiB ·
+                                    retained until{' '}
+                                    {new Date(artifact.retentionUntil).toLocaleDateString()}
+                                  </small>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() => void openScreenshot(artifact.id)}
+                                >
+                                  Open screenshot evidence
+                                </button>
+                              </li>
+                            )),
+                          )}
+                        </ul>
+                      ) : (
+                        <div className="empty-state compact-empty evidence-empty">
+                          <span className="empty-state-icon" aria-hidden="true">
+                            <AppIcon name="evidence" />
+                          </span>
+                          <strong>No screenshot evidence available</strong>
+                          <p>
+                            Evidence appears here after an eligible public page is scanned and its
+                            bounded screenshot is retained successfully.
+                          </p>
+                        </div>
+                      )}
+                    </section>
                     <div className="scan-box" id="issues" aria-labelledby="issues-title">
                       <div>
                         <h3 id="issues-title">Automated findings</h3>
@@ -2555,10 +2664,16 @@ export function AccessPulseApp() {
                         .
                       </p>
                       {issues.length === 0 ? (
-                        <p>
-                          No automated issues match these filters. Automated testing covers only a
-                          subset of accessibility barriers.
-                        </p>
+                        <div className="empty-state compact-empty issue-empty">
+                          <span className="empty-state-icon" aria-hidden="true">
+                            <AppIcon name="issues" />
+                          </span>
+                          <strong>No automated issues match these filters</strong>
+                          <p>
+                            Adjust the filters or run another scan. Automated testing covers only a
+                            subset of accessibility barriers.
+                          </p>
+                        </div>
                       ) : (
                         <ul className="scan-history">
                           {issues.map((issue) => (
@@ -2722,10 +2837,24 @@ export function AccessPulseApp() {
                       </div>
                       {manualChecks ? (
                         <>
-                          <p aria-live="polite">
-                            {manualChecks.reviewed} of {manualChecks.total} checks reviewed ·
-                            checklist version {manualChecks.checklistVersion}
-                          </p>
+                          <div className="manual-review-summary" aria-live="polite">
+                            <div>
+                              <strong>
+                                {manualChecks.reviewed} of {manualChecks.total} checks reviewed
+                              </strong>
+                              <span>
+                                {manualChecks.total - manualChecks.reviewed} remaining · checklist
+                                version {manualChecks.checklistVersion}
+                              </span>
+                            </div>
+                            <StatusBadge
+                              value={
+                                manualChecks.reviewed === manualChecks.total
+                                  ? 'reviewed'
+                                  : 'in progress'
+                              }
+                            />
+                          </div>
                           <div className="progress-track" aria-hidden="true">
                             <span
                               style={{
@@ -2733,48 +2862,83 @@ export function AccessPulseApp() {
                               }}
                             />
                           </div>
-                          <ul className="manual-check-list">
-                            {manualChecks.checks.map((check) => (
-                              <li key={check.id}>
-                                <div>
-                                  <span className="status">{check.category}</span>
-                                  <h4>{check.title}</h4>
-                                  <p>{check.guidance}</p>
-                                </div>
-                                <form onSubmit={(event) => void updateManualCheck(event, check.id)}>
-                                  <label>
-                                    Review state
-                                    <select name="status" defaultValue={check.status}>
-                                      <option value="not_started">Not reviewed</option>
-                                      <option value="pass">Pass</option>
-                                      <option value="fail">Needs attention</option>
-                                      <option value="needs_review">Further review needed</option>
-                                      <option value="not_applicable">Not applicable</option>
-                                    </select>
-                                  </label>
-                                  <label>
-                                    Reviewer notes (optional)
-                                    <textarea
-                                      name="notes"
-                                      maxLength={2000}
-                                      rows={3}
-                                      defaultValue={check.notes ?? ''}
-                                    />
-                                  </label>
-                                  <button type="submit">Save manual review</button>
-                                  {check.reviewedAt ? (
+                          <div className="manual-review-groups">
+                            {manualCheckGroups.map(([category, checks], index) => (
+                              <details className="manual-group" key={category} open={index === 0}>
+                                <summary>
+                                  <span>
+                                    <strong>{category}</strong>
                                     <small>
-                                      Reviewed {new Date(check.reviewedAt).toLocaleString()} by{' '}
-                                      {check.assignee?.displayName ?? 'a team member'}
+                                      {checks.length} {checks.length === 1 ? 'check' : 'checks'}
                                     </small>
-                                  ) : null}
-                                </form>
-                              </li>
+                                  </span>
+                                  <StatusBadge
+                                    value={
+                                      checks.every((check) => check.status !== 'not_started')
+                                        ? 'reviewed'
+                                        : 'pending'
+                                    }
+                                  />
+                                </summary>
+                                <ul className="manual-check-list">
+                                  {checks.map((check) => (
+                                    <li key={check.id}>
+                                      <div>
+                                        <h4>{check.title}</h4>
+                                        <p>{check.guidance}</p>
+                                      </div>
+                                      <form
+                                        onSubmit={(event) =>
+                                          void updateManualCheck(event, check.id)
+                                        }
+                                      >
+                                        <label>
+                                          Review state
+                                          <select name="status" defaultValue={check.status}>
+                                            <option value="not_started">Not reviewed</option>
+                                            <option value="pass">Pass</option>
+                                            <option value="fail">Needs attention</option>
+                                            <option value="needs_review">
+                                              Further review needed
+                                            </option>
+                                            <option value="not_applicable">Not applicable</option>
+                                          </select>
+                                        </label>
+                                        <label>
+                                          Reviewer notes (optional)
+                                          <textarea
+                                            name="notes"
+                                            maxLength={2000}
+                                            rows={3}
+                                            defaultValue={check.notes ?? ''}
+                                          />
+                                        </label>
+                                        <button type="submit">Save manual review</button>
+                                        {check.reviewedAt ? (
+                                          <small>
+                                            Reviewed {new Date(check.reviewedAt).toLocaleString()}{' '}
+                                            by {check.assignee?.displayName ?? 'a team member'}
+                                          </small>
+                                        ) : null}
+                                      </form>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </details>
                             ))}
-                          </ul>
+                          </div>
                         </>
                       ) : (
-                        <p>No manual review has been loaded yet.</p>
+                        <div className="empty-state compact-empty manual-empty">
+                          <span className="empty-state-icon" aria-hidden="true">
+                            <AppIcon name="review" />
+                          </span>
+                          <strong>No manual review has been loaded yet</strong>
+                          <p>
+                            Select a Site to load its human-review checklist. Automated findings
+                            never complete these checks for you.
+                          </p>
+                        </div>
                       )}
                     </div>
                     {canManageWorkspace ? (
