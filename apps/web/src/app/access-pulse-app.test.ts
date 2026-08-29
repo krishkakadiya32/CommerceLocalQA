@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./access-pulse-app.tsx', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
 describe('AccessPulse dashboard accessibility and evidence safety', () => {
   it('keeps the product boundary and semantic page structure visible', () => {
@@ -66,5 +67,29 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).not.toContain('/test/messages');
     expect(source).not.toContain('verificationToken');
     expect(source).not.toContain('otpCode');
+  });
+
+  it('provides a consistent premium shell and accessible destructive confirmations', () => {
+    expect(source).toContain('Primary navigation');
+    expect(source).toContain('Manual Review');
+    expect(source).toContain('Organization / Team');
+    expect(source).toContain('role="dialog"');
+    expect(source).toContain('aria-modal="true"');
+    expect(source).not.toContain('window.confirm');
+    expect(source).not.toContain('window.prompt');
+  });
+
+  it('keeps automated findings and human review explicitly separate', () => {
+    expect(source).toContain('Automated findings');
+    expect(source).toContain('Human workflow');
+    expect(source).toContain('never marked');
+    expect(source).toContain('does not create a compliance');
+  });
+
+  it('includes visible focus, responsive navigation, and reduced-motion safeguards', () => {
+    expect(styles).toContain(':focus-visible');
+    expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(styles).toContain('@media (max-width: 620px)');
+    expect(styles).toContain('--critical-soft');
   });
 });

@@ -1,7 +1,15 @@
 'use client';
 
 import { PRODUCT_DISCLAIMER } from '@accesspulse/shared';
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -243,6 +251,147 @@ interface IssueListPayload {
   limit: number;
 }
 
+type IconName =
+  | 'overview'
+  | 'sites'
+  | 'scans'
+  | 'issues'
+  | 'review'
+  | 'evidence'
+  | 'billing'
+  | 'organization'
+  | 'shield'
+  | 'mail'
+  | 'check'
+  | 'warning';
+
+type ConfirmationIntent =
+  | { kind: 'archive-site'; title: string; description: string }
+  | { kind: 'erase-organization'; title: string; description: string }
+  | { kind: 'ignore-issue'; title: string; description: string; issue: IssuePayload }
+  | { kind: 'revoke-sessions'; title: string; description: string };
+
+function AppIcon({ name }: { name: IconName }) {
+  const paths: Record<IconName, ReactNode> = {
+    overview: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
+    sites: <path d="M4 5.5h16v13H4zM8 2.5v3M16 2.5v3M4 9.5h16" />,
+    scans: <path d="M4 12a8 8 0 1 0 16 0M12 4v8l5 3" />,
+    issues: <path d="M12 3 2.8 20h18.4L12 3Zm0 6v5m0 3.1v.1" />,
+    review: <path d="M5 3h14v18H5zM8 8l2 2 5-5M8 15h8" />,
+    evidence: <path d="M4 4h16v16H4zM7 15l3-3 2 2 3-4 2 3M8 8h.1" />,
+    billing: <path d="M3 6h18v12H3zM3 10h18M7 15h4" />,
+    organization: <path d="M4 20v-8h6v8m4 0V4h6v16M7 9V4h4" />,
+    shield: <path d="M12 2 4 5v6c0 5 3.4 8.7 8 11 4.6-2.3 8-6 8-11V5l-8-3Zm-3 9 2 2 4-4" />,
+    mail: <path d="M3 5h18v14H3zM3 7l9 7 9-7" />,
+    check: <path d="m5 12 4 4L19 6" />,
+    warning: <path d="M12 3 2.8 20h18.4L12 3Zm0 6v5m0 3.1v.1" />,
+  };
+  return (
+    <svg className="app-icon" viewBox="0 0 24 24" aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}
+
+function StatusBadge({ value }: { value: string }) {
+  const labels: Record<string, string> = {
+    verified: 'Verified',
+    not_verified: 'Not verified',
+    pending: 'Pending',
+  };
+  const normalized = value.replaceAll('_', ' ');
+  const label = labels[value] ?? `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`;
+  return <span className={`status status-${value}`}>{label}</span>;
+}
+
+function ConfirmationDialog({
+  intent,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  intent: ConfirmationIntent | null;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (confirmation?: string) => void;
+}) {
+  const [confirmation, setConfirmation] = useState('');
+  if (!intent) return null;
+  const typed = intent.kind === 'erase-organization';
+  function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape' && !busy) {
+      event.preventDefault();
+      onCancel();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const controls = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]',
+      ),
+    );
+    if (!controls.length) return;
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section
+        className="confirmation-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirmation-title"
+        aria-describedby="confirmation-description"
+        onKeyDown={handleDialogKeyDown}
+      >
+        <div className="dialog-icon" aria-hidden="true">
+          <AppIcon name="warning" />
+        </div>
+        <p className="eyebrow">Confirm action</p>
+        <h2 id="confirmation-title">{intent.title}</h2>
+        <p id="confirmation-description">{intent.description}</p>
+        {typed ? (
+          <label>
+            Type <strong>ERASE ORGANIZATION</strong> to confirm
+            <input
+              autoFocus
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+              autoComplete="off"
+            />
+          </label>
+        ) : null}
+        <div className="dialog-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onCancel}
+            disabled={busy}
+            autoFocus={!typed}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="danger-button"
+            disabled={busy || (typed && confirmation !== 'ERASE ORGANIZATION')}
+            onClick={() => onConfirm(typed ? confirmation : undefined)}
+          >
+            {busy ? 'Working…' : typed ? 'Erase organization data' : 'Confirm'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function formText(form: FormData, field: string): string {
   const value = form.get(field);
   return typeof value === 'string' ? value : '';
@@ -317,6 +466,9 @@ export function AccessPulseApp() {
     token: string;
   } | null>(null);
   const [resetLink, setResetLink] = useState<{ challengeId: string; token: string } | null>(null);
+  const [confirmationIntent, setConfirmationIntent] = useState<ConfirmationIntent | null>(null);
+  const [confirmationBusy, setConfirmationBusy] = useState(false);
+  const [copyConfirmed, setCopyConfirmed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeRole = session?.organizations.find(
@@ -692,13 +844,21 @@ export function AccessPulseApp() {
 
   async function changeIssueStatus(issue: IssuePayload): Promise<void> {
     if (!selectedSite) return;
-    if (
-      issue.status !== 'ignored' &&
-      !window.confirm(
-        'Ignore this automated issue? Ignoring does not fix it or indicate accessibility compliance.',
-      )
-    )
+    if (issue.status !== 'ignored') {
+      setConfirmationIntent({
+        kind: 'ignore-issue',
+        title: `Ignore ${issue.axeRuleId}?`,
+        description:
+          'Ignoring removes this finding from the active workflow. It does not fix the issue or indicate accessibility compliance.',
+        issue,
+      });
       return;
+    }
+    await persistIssueStatus(issue);
+  }
+
+  async function persistIssueStatus(issue: IssuePayload): Promise<void> {
+    if (!selectedSite) return;
     setError(null);
     try {
       await apiRequest(`/v1/issues/${issue.id}`, {
@@ -859,10 +1019,15 @@ export function AccessPulseApp() {
   }
 
   async function eraseActiveOrganization(): Promise<void> {
-    const confirmation = window.prompt(
-      'This permanently removes the active organization’s Sites, scans, findings, reviews, and stored screenshots. Type ERASE ORGANIZATION to continue.',
-    );
-    if (confirmation !== 'ERASE ORGANIZATION') return;
+    setConfirmationIntent({
+      kind: 'erase-organization',
+      title: 'Permanently erase organization data?',
+      description:
+        'This permanently removes the active organization’s Sites, scans, findings, reviews, and stored screenshots. This action cannot be undone.',
+    });
+  }
+
+  async function performOrganizationErasure(confirmation: string): Promise<void> {
     setError(null);
     try {
       await apiRequest('/v1/organization-erasure', {
@@ -951,7 +1116,16 @@ export function AccessPulseApp() {
 
   async function archiveSite(): Promise<void> {
     if (!selectedSite) return;
-    if (!window.confirm(`Archive ${selectedSite.name}? Existing results will be retained.`)) return;
+    setConfirmationIntent({
+      kind: 'archive-site',
+      title: `Archive ${selectedSite.name}?`,
+      description:
+        'New scans will stop for this Site. Existing scan history, findings, and evidence will be retained.',
+    });
+  }
+
+  async function performSiteArchive(): Promise<void> {
+    if (!selectedSite) return;
     setError(null);
     try {
       await apiRequest(`/v1/sites/${selectedSite.id}`, { method: 'DELETE' });
@@ -961,6 +1135,26 @@ export function AccessPulseApp() {
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Site archival failed.');
+    }
+  }
+
+  async function confirmPendingAction(confirmation?: string): Promise<void> {
+    if (!confirmationIntent || confirmationBusy) return;
+    setConfirmationBusy(true);
+    try {
+      if (confirmationIntent.kind === 'erase-organization') {
+        if (confirmation !== 'ERASE ORGANIZATION') return;
+        await performOrganizationErasure(confirmation);
+      } else if (confirmationIntent.kind === 'archive-site') {
+        await performSiteArchive();
+      } else if (confirmationIntent.kind === 'ignore-issue') {
+        await persistIssueStatus(confirmationIntent.issue);
+      } else {
+        await revokeOtherSessions();
+      }
+      setConfirmationIntent(null);
+    } finally {
+      setConfirmationBusy(false);
     }
   }
 
@@ -1002,8 +1196,11 @@ export function AccessPulseApp() {
   if (loading) {
     return (
       <main className="centered-message">
-        <div>
-          <strong>Loading AccessPulse…</strong>
+        <div className="loading-card" role="status" aria-live="polite">
+          <span className="loading-mark" aria-hidden="true">
+            AP
+          </span>
+          <strong>Preparing your workspace…</strong>
           <p>{PRODUCT_DISCLAIMER}</p>
         </div>
       </main>
@@ -1015,16 +1212,41 @@ export function AccessPulseApp() {
       <main className="auth-layout">
         <section className="auth-intro" aria-labelledby="accesspulse-title">
           <a className="brand" href="#accesspulse-title">
-            <span aria-hidden="true">AP</span> AccessPulse
+            <span className="brand-mark" aria-hidden="true">
+              AP
+            </span>
+            <span>AccessPulse</span>
           </a>
-          <p className="eyebrow">Accessibility monitoring, with evidence</p>
-          <h1 id="accesspulse-title">Track issues. Verify fixes. Keep humans in the loop.</h1>
-          <div className="notice" role="note">
-            <strong>Automation has limits</strong>
-            <p>{PRODUCT_DISCLAIMER}</p>
+          <div className="auth-story">
+            <p className="eyebrow">Continuous accessibility intelligence</p>
+            <h1 id="accesspulse-title">Track issues. Verify fixes. Keep humans in the loop.</h1>
+            <p className="auth-lede">
+              Evidence-first monitoring for agencies and teams responsible for public websites.
+            </p>
+            <div className="auth-trust-grid" aria-label="AccessPulse capabilities">
+              <span>
+                <AppIcon name="scans" /> Bounded monitoring
+              </span>
+              <span>
+                <AppIcon name="evidence" /> Reproducible evidence
+              </span>
+              <span>
+                <AppIcon name="review" /> Human review workflow
+              </span>
+            </div>
+            <div className="notice" role="note">
+              <AppIcon name="shield" />
+              <div>
+                <strong>Automation supports—not replaces—expert review</strong>
+                <p>{PRODUCT_DISCLAIMER}</p>
+              </div>
+            </div>
           </div>
         </section>
         <section className="auth-card" aria-labelledby="auth-title">
+          <div className="auth-card-icon" aria-hidden="true">
+            <AppIcon name="shield" />
+          </div>
           <p className="eyebrow">
             {mode === 'signup'
               ? 'Create your account'
@@ -1122,14 +1344,27 @@ export function AccessPulseApp() {
   if (session.user.emailVerificationRequired && !session.user.emailVerifiedAt) {
     return (
       <main className="centered-message">
-        <section className="auth-card" aria-labelledby="verify-title">
+        <section className="auth-card verification-card" aria-labelledby="verify-title">
+          <div className="verification-graphic" aria-hidden="true">
+            <AppIcon name="mail" />
+            <span>
+              <AppIcon name="check" />
+            </span>
+          </div>
           <p className="eyebrow">Account verification</p>
           <h1 id="verify-title">Verify your email</h1>
-          <p>
-            We sent a verification link to{' '}
-            <a href={`mailto:${session.user.email}`}>{session.user.email}</a>.
+          <p className="verification-lede">
+            Confirm your address to protect your workspace and continue to AccessPulse.
           </p>
-          <p>Product and organization data remain unavailable until this address is verified.</p>
+          <div className="recipient-chip">
+            <AppIcon name="mail" />
+            <span>
+              Verification sent to <strong>{session.user.email}</strong>
+            </span>
+          </div>
+          <p className="muted-copy">
+            Product and organization data remain unavailable until this address is verified.
+          </p>
           {accountMessage ? (
             <p role="status" className="notice">
               {accountMessage}
@@ -1192,11 +1427,17 @@ export function AccessPulseApp() {
             type="button"
             onClick={() => setAccountView('workspace')}
           >
-            <span aria-hidden="true">AP</span> AccessPulse
+            <span className="brand-mark" aria-hidden="true">
+              AP
+            </span>{' '}
+            AccessPulse
           </button>
           <details className="user-menu">
             <summary aria-label="Open account menu">
-              {session.user.displayName ?? session.user.email}
+              <span className="account-avatar" aria-hidden="true">
+                {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
+              </span>
+              <span>{session.user.displayName ?? session.user.email}</span>
             </summary>
             <nav aria-label="Account menu">
               <button type="button" onClick={() => setAccountView('profile')}>
@@ -1218,8 +1459,33 @@ export function AccessPulseApp() {
           </details>
         </header>
         <section id="account-content" className="dashboard account-settings" tabIndex={-1}>
-          <p className="eyebrow">Account settings</p>
-          <h1>{accountView === 'profile' ? 'My Profile' : 'Security'}</h1>
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">Account settings</p>
+              <h1>{accountView === 'profile' ? 'My Profile' : 'Security'}</h1>
+              <p>
+                {accountView === 'profile'
+                  ? 'Manage the identity attached to your AccessPulse account.'
+                  : 'Protect your account, password, and active sessions.'}
+              </p>
+            </div>
+            <nav className="section-tabs" aria-label="Account settings sections">
+              <button
+                className={accountView === 'profile' ? 'active' : ''}
+                type="button"
+                onClick={() => setAccountView('profile')}
+              >
+                Profile
+              </button>
+              <button
+                className={accountView === 'security' ? 'active' : ''}
+                type="button"
+                onClick={() => setAccountView('security')}
+              >
+                Security
+              </button>
+            </nav>
+          </div>
           {accountMessage ? (
             <p className="notice" role="status">
               {accountMessage}
@@ -1234,8 +1500,16 @@ export function AccessPulseApp() {
             <p role="status">Loading account details…</p>
           ) : accountView === 'profile' ? (
             <>
-              <section className="card">
-                <h2>Personal information</h2>
+              <section className="card settings-card">
+                <div className="settings-card-heading">
+                  <span>
+                    <AppIcon name="organization" />
+                  </span>
+                  <div>
+                    <h2>Personal information</h2>
+                    <p>Your name is shown to members of your organizations.</p>
+                  </div>
+                </div>
                 <form onSubmit={(event) => void submitProfile(event)}>
                   <label>
                     Display name
@@ -1255,11 +1529,19 @@ export function AccessPulseApp() {
                   </time>
                 </p>
               </section>
-              <section className="card">
-                <h2>Email</h2>
+              <section className="card settings-card">
+                <div className="settings-card-heading">
+                  <span>
+                    <AppIcon name="mail" />
+                  </span>
+                  <div>
+                    <h2>Email verification</h2>
+                    <p>Your verified address protects account recovery and access.</p>
+                  </div>
+                </div>
                 <p>
-                  <a href={`mailto:${profile.email}`}>{profile.email}</a> ·{' '}
-                  <strong>{profile.emailVerifiedAt ? 'Verified' : 'Not verified'}</strong>
+                  <a href={`mailto:${profile.email}`}>{profile.email}</a>{' '}
+                  <StatusBadge value={profile.emailVerifiedAt ? 'verified' : 'not_verified'} />
                 </p>
                 <form onSubmit={(event) => void submitEmailChange(event)}>
                   <label>
@@ -1279,11 +1561,27 @@ export function AccessPulseApp() {
                   <button type="submit">Verify a new email</button>
                 </form>
               </section>
-              <section className="card">
-                <h2>Mobile number</h2>
+              <section className="card settings-card">
+                <div className="settings-card-heading">
+                  <span>
+                    <AppIcon name="shield" />
+                  </span>
+                  <div>
+                    <h2>Mobile verification</h2>
+                    <p>Add a verified number for account security workflows.</p>
+                  </div>
+                </div>
                 <p>
-                  {profile.phoneNumber ?? 'No mobile number added'} ·{' '}
-                  <strong>{profile.phoneVerifiedAt ? 'Verified' : 'Not verified'}</strong>
+                  {profile.phoneNumber ?? 'No mobile number added'}{' '}
+                  <StatusBadge
+                    value={
+                      profile.phoneVerifiedAt
+                        ? 'verified'
+                        : phoneChallengeId
+                          ? 'pending'
+                          : 'not_verified'
+                    }
+                  />
                 </p>
                 <form onSubmit={(event) => void submitPhone(event)}>
                   <label>
@@ -1321,8 +1619,16 @@ export function AccessPulseApp() {
             </>
           ) : (
             <>
-              <section className="card">
-                <h2>Password</h2>
+              <section className="card settings-card">
+                <div className="settings-card-heading">
+                  <span>
+                    <AppIcon name="shield" />
+                  </span>
+                  <div>
+                    <h2>Password</h2>
+                    <p>Use a unique password with at least 12 characters.</p>
+                  </div>
+                </div>
                 <form onSubmit={(event) => void submitPasswordChange(event)}>
                   <label>
                     Current password
@@ -1359,8 +1665,16 @@ export function AccessPulseApp() {
                   <button type="submit">Change password</button>
                 </form>
               </section>
-              <section className="card">
-                <h2>Sessions</h2>
+              <section className="card settings-card">
+                <div className="settings-card-heading">
+                  <span>
+                    <AppIcon name="scans" />
+                  </span>
+                  <div>
+                    <h2>Sessions</h2>
+                    <p>Review where your AccessPulse account is currently active.</p>
+                  </div>
+                </div>
                 <ul>
                   {accountSessions.map((item) => (
                     <li key={item.id}>
@@ -1371,7 +1685,17 @@ export function AccessPulseApp() {
                     </li>
                   ))}
                 </ul>
-                <button type="button" onClick={() => void revokeOtherSessions()}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmationIntent({
+                      kind: 'revoke-sessions',
+                      title: 'Sign out all other sessions?',
+                      description:
+                        'Your current session will remain active. Every other session will need to sign in again.',
+                    })
+                  }
+                >
                   Sign out all other sessions
                 </button>
                 <button type="button" className="secondary-button" onClick={() => void signOut()}>
@@ -1392,6 +1716,12 @@ export function AccessPulseApp() {
             <p>{PRODUCT_DISCLAIMER}</p>
           </div>
         </section>
+        <ConfirmationDialog
+          intent={confirmationIntent}
+          busy={confirmationBusy}
+          onCancel={() => setConfirmationIntent(null)}
+          onConfirm={(confirmation) => void confirmPendingAction(confirmation)}
+        />
       </main>
     );
   }
@@ -1401,37 +1731,53 @@ export function AccessPulseApp() {
       <a className="skip-link" href="#workspace-content">
         Skip to dashboard content
       </a>
-      <header className="app-header">
-        <a className="brand" href="#workspace">
-          <span aria-hidden="true">AP</span> AccessPulse
-        </a>
-        <div className="user-menu">
-          <details>
-            <summary aria-label="Open account menu">
-              {session.user.displayName ?? session.user.email}
-            </summary>
-            <nav aria-label="Account menu">
-              <button type="button" onClick={() => setAccountView('profile')}>
-                My Profile
-              </button>
-              <button type="button" onClick={() => setAccountView('security')}>
-                Security
-              </button>
-              <a href="#workspace">Organization</a>
-              <a href="#billing">Billing</a>
-              <button type="button" onClick={() => void signOut()}>
-                Sign out
-              </button>
-            </nav>
-          </details>
-        </div>
-      </header>
       <div className="workspace-layout" id="workspace">
-        <aside>
-          <nav aria-label="Workspace selection">
-            <label htmlFor="organization-selector">Organization</label>
+        <aside className="app-sidebar">
+          <a className="brand sidebar-brand" href="#workspace-content">
+            <span className="brand-mark" aria-hidden="true">
+              AP
+            </span>
+            <span>AccessPulse</span>
+          </a>
+          <nav className="primary-nav" aria-label="Primary navigation">
+            <a href="#overview">
+              <AppIcon name="overview" />
+              <span>Overview</span>
+            </a>
+            <a href="#sites">
+              <AppIcon name="sites" />
+              <span>Sites</span>
+            </a>
+            <a href="#scans">
+              <AppIcon name="scans" />
+              <span>Scans</span>
+            </a>
+            <a href="#issues">
+              <AppIcon name="issues" />
+              <span>Issues</span>
+            </a>
+            <a href="#manual-review">
+              <AppIcon name="review" />
+              <span>Manual Review</span>
+            </a>
+            <a href="#evidence">
+              <AppIcon name="evidence" />
+              <span>Evidence</span>
+            </a>
+            <a href="#billing">
+              <AppIcon name="billing" />
+              <span>Billing</span>
+            </a>
+            <a href="#organization">
+              <AppIcon name="organization" />
+              <span>Organization / Team</span>
+            </a>
+          </nav>
+          <div className="sidebar-context" id="organization">
+            <span className="sidebar-label">Workspace</span>
             <select
               id="organization-selector"
+              aria-label="Current organization"
               value={session.activeOrganizationId ?? ''}
               onChange={(event) => void switchOrganization(event.target.value)}
             >
@@ -1444,7 +1790,7 @@ export function AccessPulseApp() {
                 </option>
               ))}
             </select>
-          </nav>
+          </div>
           <form className="compact-form" onSubmit={(event) => void createOrganization(event)}>
             <label>
               New organization
@@ -1462,891 +1808,1015 @@ export function AccessPulseApp() {
               {organizationCreating ? 'Creating organization…' : 'Create organization'}
             </button>
           </form>
-          <div className="sidebar-disclaimer">
-            <strong>Assessment reminder</strong>
-            <p>{PRODUCT_DISCLAIMER}</p>
-          </div>
           {activeRole === 'owner' ? (
             <button
               type="button"
-              className="danger-button"
+              className="sidebar-danger-link"
               onClick={() => void eraseActiveOrganization()}
             >
-              Erase active organization data
+              Erase organization data
             </button>
           ) : null}
+          <div className="sidebar-spacer" />
+          <details className="sidebar-account user-menu">
+            <summary aria-label="Open account menu">
+              <span className="account-avatar" aria-hidden="true">
+                {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
+              </span>
+              <span className="account-summary">
+                <strong>{session.user.displayName ?? session.user.email}</strong>
+                <small>{session.user.email}</small>
+              </span>
+            </summary>
+            <nav aria-label="Account menu">
+              <button type="button" onClick={() => setAccountView('profile')}>
+                My Profile
+              </button>
+              <button type="button" onClick={() => setAccountView('security')}>
+                Security
+              </button>
+              <a href="#organization">Organization</a>
+              <a href="#billing">Billing</a>
+              <button type="button" onClick={() => void signOut()}>
+                Sign out
+              </button>
+            </nav>
+          </details>
         </aside>
-        <section
-          id="workspace-content"
-          className="dashboard"
-          aria-labelledby="dashboard-title"
-          tabIndex={-1}
-        >
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {dashboard ? (
-            <>
-              <p className="eyebrow">Organization dashboard</p>
-              <h1 id="dashboard-title">{dashboard.organization.name}</h1>
-              <div className="metric-grid" aria-label="Organization summary">
-                <article>
-                  <strong>{dashboard.sites.active}</strong>
-                  <span>Active Sites</span>
-                </article>
-                <article>
-                  <strong>{dashboard.sites.verified}</strong>
-                  <span>Verified Sites</span>
-                </article>
-                <article>
-                  <strong>{dashboard.sites.unverified}</strong>
-                  <span>Unverified Sites</span>
-                </article>
-                <article>
-                  <strong>{dashboard.scans.active}</strong>
-                  <span>Queued or running scans</span>
-                </article>
-                <article>
-                  <strong>{dashboard.issues.open}</strong>
-                  <span>Open automated issues</span>
-                </article>
-                <article className={dashboard.issues.regressed ? 'metric-warning' : undefined}>
-                  <strong>{dashboard.issues.regressed}</strong>
-                  <span>Regressed issues</span>
-                </article>
-                <article>
-                  <strong>{dashboard.issues.fixed}</strong>
-                  <span>Fixed issues</span>
-                </article>
-                <article>
-                  <strong>{dashboard.issues.ignored}</strong>
-                  <span>Ignored issues</span>
-                </article>
-                <article>
-                  <strong>{dashboard.sitesWithRegressions}</strong>
-                  <span>Sites with regressions</span>
-                </article>
-              </div>
-              {billing ? (
-                <section className="sites-panel" aria-labelledby="billing-title">
-                  <div className="detail-heading">
-                    <div>
-                      <p className="eyebrow">Billing and usage</p>
-                      <h2 id="billing-title">{billing.planName} plan</h2>
-                      <p>
-                        Billing status: <strong>{billing.status.replaceAll('_', ' ')}</strong>
-                        {billing.cancelAtPeriodEnd
-                          ? ` · Cancels at the end of the current period (${new Date(
-                              billing.currentPeriodEnd,
-                            ).toLocaleDateString()})`
-                          : ''}
-                      </p>
-                    </div>
-                    {canManageWorkspace && billing.hasBillingCustomer ? (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => void openBillingPortal()}
-                      >
-                        Manage billing in Stripe
-                      </button>
-                    ) : null}
-                  </div>
-                  {['past_due', 'unpaid', 'incomplete', 'incomplete_expired'].includes(
-                    billing.status,
-                  ) ? (
-                    <div className="coverage-warning" role="status">
-                      <strong>Billing action is needed</strong>
-                      <span>
-                        Existing results remain available, but new usage follows Free plan limits
-                        until Stripe confirms an active or trialing subscription.
-                      </span>
-                    </div>
-                  ) : null}
-                  <dl className="metric-grid" aria-label="Plan usage and server limits">
-                    <div>
-                      <dt>Active Sites</dt>
-                      <dd>
-                        {billing.usage.sites} / {billing.entitlements.maximumSites}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Scans this UTC month</dt>
-                      <dd>
-                        {billing.usage.scansThisPeriod} /{' '}
-                        {billing.entitlements.maximumScansPerPeriod}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Maximum pages per scan</dt>
-                      <dd>{billing.entitlements.maximumPages}</dd>
-                    </div>
-                    <div>
-                      <dt>Retained screenshot evidence</dt>
-                      <dd>
-                        {(billing.usage.retainedArtifactBytes / 1_048_576).toFixed(1)} /{' '}
-                        {(billing.entitlements.artifactOrganizationQuotaBytes / 1_048_576).toFixed(
-                          0,
-                        )}{' '}
-                        MiB · {billing.entitlements.artifactRetentionDays} days
-                      </dd>
-                    </div>
-                  </dl>
-                  <ul className="plan-actions" aria-label="Available paid plans">
-                    {billing.availablePlans.map((plan) => (
-                      <li key={plan.key}>
-                        <strong>{plan.name}</strong>
-                        <span>
-                          {plan.entitlements.maximumSites} Sites ·{' '}
-                          {plan.entitlements.maximumScansPerPeriod} scans per UTC month ·{' '}
-                          {plan.entitlements.maximumPages} pages per scan ·{' '}
-                          {plan.entitlements.artifactRetentionDays}-day evidence retention
-                        </span>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={!canManageWorkspace || billing.plan === plan.key}
-                          onClick={() => void startCheckout(plan.key)}
-                        >
-                          {billing.plan === plan.key
-                            ? `${plan.name} is current`
-                            : `Choose ${plan.name} with Stripe Checkout`}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <p>
-                    A Checkout return page never changes entitlements by itself. AccessPulse waits
-                    for verified Stripe subscription state. Downgrades do not delete Sites,
-                    findings, or evidence.
-                  </p>
-                </section>
-              ) : null}
-              {dashboard.scans.recentFailures || dashboard.scans.recentPartial ? (
-                <div className="coverage-warning" role="status">
-                  <strong>Recent coverage needs attention</strong>
-                  <span>
-                    {dashboard.scans.recentFailures} failed and {dashboard.scans.recentPartial}{' '}
-                    partial scans in the last 30 days.
-                  </span>
-                </div>
-              ) : null}
-              <section className="sites-panel" aria-labelledby="recent-activity-title">
-                <p className="eyebrow">Activity</p>
-                <h2 id="recent-activity-title">Recent organization scans</h2>
-                {dashboard.recentScans.length ? (
-                  <ul className="scan-history">
-                    {dashboard.recentScans.map((scan) => (
-                      <li key={scan.id}>
-                        <span>
-                          <strong>{scan.status}</strong>
-                          <small>{new Date(scan.createdAt).toLocaleString()}</small>
-                        </span>
-                        <small>
-                          {scan.pagesCompleted}/{scan.pagesDiscovered} pages · {scan.newIssues} new
-                          · {scan.regressedIssues} regressed
-                        </small>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>No organization scan activity yet.</p>
-                )}
-              </section>
-              <section className="sites-panel" aria-labelledby="sites-title">
-                <div>
-                  <p className="eyebrow">Sites</p>
-                  <h2 id="sites-title">
-                    {sites.length === 0 ? 'Add your first site' : `${sites.length} sites`}
-                  </h2>
-                  {canManageWorkspace ? (
-                    <form className="site-form" onSubmit={(event) => void createSite(event)}>
-                      <label>
-                        Site name
-                        <input
-                          name="name"
-                          required
-                          minLength={2}
-                          maxLength={100}
-                          placeholder="Storefront"
-                        />
-                      </label>
-                      <label>
-                        Website URL
-                        <input
-                          name="url"
-                          type="url"
-                          required
-                          maxLength={2048}
-                          placeholder="https://example.com"
-                        />
-                      </label>
-                      <button type="submit">Add site</button>
-                    </form>
-                  ) : null}
-                </div>
-                {sites.length === 0 ? (
-                  <div className="empty-state compact-empty">
-                    <strong>No sites yet</strong>
+        <div className="app-frame">
+          <header className="app-header">
+            <div>
+              <span className="topbar-label">Current workspace</span>
+              <strong>{dashboard?.organization.name ?? 'Select an organization'}</strong>
+            </div>
+            <div className="topbar-actions">
+              {selectedSite?.status === 'active' ? <StatusBadge value="monitoring_ready" /> : null}
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setAccountView('profile')}
+                aria-label="Open My Profile"
+              >
+                <span className="account-avatar" aria-hidden="true">
+                  {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
+                </span>
+              </button>
+            </div>
+          </header>
+          <section
+            id="workspace-content"
+            className="dashboard"
+            aria-labelledby="dashboard-title"
+            tabIndex={-1}
+          >
+            {error ? (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {dashboard ? (
+              <>
+                <div className="page-heading" id="overview">
+                  <div>
+                    <p className="eyebrow">Organization overview</p>
+                    <h1 id="dashboard-title">{dashboard.organization.name}</h1>
                     <p>
-                      Add a public HTTP or HTTPS website. Private and local network destinations are
-                      rejected.
+                      Monitor automated findings, regressions, evidence, and human review across
+                      your workspace.
                     </p>
                   </div>
-                ) : (
-                  <ul className="site-list" aria-label="Organization sites">
-                    {sites.map((site) => (
-                      <li key={site.id}>
-                        <button
-                          className={
-                            selectedSite?.id === site.id ? 'site-row selected' : 'site-row'
-                          }
-                          type="button"
-                          onClick={() => {
-                            setSelectedSite(site);
-                            setScanPage(1);
-                            setIssuePage(1);
-                            setChallenge(null);
-                            setVerificationMessage(null);
-                            setScans([]);
-                            scanIdempotencyKey.current = null;
-                          }}
-                        >
-                          <span>
-                            <strong>{site.name}</strong>
-                            <small>{site.origin}</small>
-                          </span>
-                          <span className={`status status-${site.status}`}>
-                            {site.status.replace('_', ' ')}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-              {selectedSite ? (
-                <section className="site-detail" aria-labelledby="site-detail-title">
-                  <p className="eyebrow">Site detail</p>
-                  <h2 id="site-detail-title">{selectedSite.name}</h2>
-                  <dl>
-                    <div>
-                      <dt>Canonical origin</dt>
-                      <dd>
-                        <a href={selectedSite.origin}>{selectedSite.origin}</a>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Verification</dt>
-                      <dd>{selectedSite.status.replace('_', ' ')}</dd>
-                    </div>
-                    <div>
-                      <dt>Verification expires</dt>
-                      <dd>
-                        {selectedSite.verificationExpiresAt
-                          ? new Date(selectedSite.verificationExpiresAt).toLocaleString()
-                          : 'Not currently verified'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Created</dt>
-                      <dd>{new Date(selectedSite.createdAt).toLocaleString()}</dd>
-                    </div>
-                    <div>
-                      <dt>Updated</dt>
-                      <dd>{new Date(selectedSite.updatedAt).toLocaleString()}</dd>
-                    </div>
-                  </dl>
-                  {siteDashboard ? (
-                    <div className="metric-grid compact-metrics" aria-label="Site health summary">
-                      <article>
-                        <strong>{siteDashboard.issues.open}</strong>
-                        <span>Open automated issues</span>
-                      </article>
-                      <article
-                        className={siteDashboard.issues.regressed ? 'metric-warning' : undefined}
-                      >
-                        <strong>{siteDashboard.issues.regressed}</strong>
-                        <span>Regressions</span>
-                      </article>
-                      <article>
-                        <strong>{siteDashboard.issues.fixed}</strong>
-                        <span>Recently tracked as fixed</span>
-                      </article>
-                      <article>
-                        <strong>
-                          {siteDashboard.manualReview.reviewed}/{siteDashboard.manualReview.total}
-                        </strong>
-                        <span>Manual checks reviewed</span>
-                      </article>
-                    </div>
-                  ) : null}
-                  {canManageWorkspace ? (
-                    <form className="inline-form" onSubmit={(event) => void updateSite(event)}>
-                      <label>
-                        Display name
-                        <input
-                          name="name"
-                          defaultValue={selectedSite.name}
-                          required
-                          minLength={2}
-                          maxLength={100}
-                        />
-                      </label>
-                      <button type="submit" className="secondary-button">
-                        Save name
-                      </button>
-                    </form>
-                  ) : null}
-                  {canManageWorkspace ? (
-                    <div className="verification-box">
-                      <h3>HTML meta-tag verification</h3>
-                      <p>
-                        Requesting a new challenge rotates any pending token. The raw token is shown
-                        only once.
-                      </p>
-                      <div className="button-row">
-                        <button type="button" onClick={() => void requestVerification()}>
-                          Request verification
-                        </button>
+                  <a className="button-link" href="#sites">
+                    Add or monitor a Site
+                  </a>
+                </div>
+                <div className="metric-grid" aria-label="Organization summary">
+                  <article>
+                    <strong>{dashboard.sites.active}</strong>
+                    <span>Active Sites</span>
+                  </article>
+                  <article>
+                    <strong>{dashboard.sites.verified}</strong>
+                    <span>Verified Sites</span>
+                  </article>
+                  <article>
+                    <strong>{dashboard.sites.unverified}</strong>
+                    <span>Unverified Sites</span>
+                  </article>
+                  <article>
+                    <strong>{dashboard.scans.active}</strong>
+                    <span>Queued or running scans</span>
+                  </article>
+                  <article>
+                    <strong>{dashboard.issues.open}</strong>
+                    <span>Open automated issues</span>
+                  </article>
+                  <article className={dashboard.issues.regressed ? 'metric-warning' : undefined}>
+                    <strong>{dashboard.issues.regressed}</strong>
+                    <span>Regressed issues</span>
+                  </article>
+                  <article>
+                    <strong>{dashboard.issues.fixed}</strong>
+                    <span>Fixed issues</span>
+                  </article>
+                  <article>
+                    <strong>{dashboard.issues.ignored}</strong>
+                    <span>Ignored issues</span>
+                  </article>
+                  <article>
+                    <strong>{dashboard.sitesWithRegressions}</strong>
+                    <span>Sites with regressions</span>
+                  </article>
+                </div>
+                {billing ? (
+                  <section
+                    className="sites-panel billing-panel"
+                    id="billing"
+                    aria-labelledby="billing-title"
+                  >
+                    <div className="detail-heading">
+                      <div>
+                        <p className="eyebrow">Billing and usage</p>
+                        <h2 id="billing-title">{billing.planName} plan</h2>
+                        <p>
+                          Billing status: <strong>{billing.status.replaceAll('_', ' ')}</strong>
+                          {billing.cancelAtPeriodEnd
+                            ? ` · Cancels at the end of the current period (${new Date(
+                                billing.currentPeriodEnd,
+                              ).toLocaleDateString()})`
+                            : ''}
+                        </p>
+                      </div>
+                      {canManageWorkspace && billing.hasBillingCustomer ? (
                         <button
                           type="button"
                           className="secondary-button"
-                          onClick={() => void checkVerification()}
+                          onClick={() => void openBillingPortal()}
                         >
-                          Check verification
+                          Manage billing in Stripe
                         </button>
+                      ) : null}
+                    </div>
+                    {['past_due', 'unpaid', 'incomplete', 'incomplete_expired'].includes(
+                      billing.status,
+                    ) ? (
+                      <div className="coverage-warning" role="status">
+                        <strong>Billing action is needed</strong>
+                        <span>
+                          Existing results remain available, but new usage follows Free plan limits
+                          until Stripe confirms an active or trialing subscription.
+                        </span>
                       </div>
-                      {challenge ? (
-                        <div className="meta-instructions">
-                          <p>
-                            Add this tag inside the public home page’s <code>&lt;head&gt;</code>{' '}
-                            before {new Date(challenge.expiresAt).toLocaleString()}:
-                          </p>
-                          <code>{challenge.metaTag}</code>
+                    ) : null}
+                    <dl className="metric-grid" aria-label="Plan usage and server limits">
+                      <div>
+                        <dt>Active Sites</dt>
+                        <dd>
+                          {billing.usage.sites} / {billing.entitlements.maximumSites}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Scans this UTC month</dt>
+                        <dd>
+                          {billing.usage.scansThisPeriod} /{' '}
+                          {billing.entitlements.maximumScansPerPeriod}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Maximum pages per scan</dt>
+                        <dd>{billing.entitlements.maximumPages}</dd>
+                      </div>
+                      <div>
+                        <dt>Retained screenshot evidence</dt>
+                        <dd>
+                          {(billing.usage.retainedArtifactBytes / 1_048_576).toFixed(1)} /{' '}
+                          {(
+                            billing.entitlements.artifactOrganizationQuotaBytes / 1_048_576
+                          ).toFixed(0)}{' '}
+                          MiB · {billing.entitlements.artifactRetentionDays} days
+                        </dd>
+                      </div>
+                    </dl>
+                    <ul className="plan-actions" aria-label="Available paid plans">
+                      {billing.availablePlans.map((plan) => (
+                        <li key={plan.key}>
+                          <strong>{plan.name}</strong>
+                          <span>
+                            {plan.entitlements.maximumSites} Sites ·{' '}
+                            {plan.entitlements.maximumScansPerPeriod} scans per UTC month ·{' '}
+                            {plan.entitlements.maximumPages} pages per scan ·{' '}
+                            {plan.entitlements.artifactRetentionDays}-day evidence retention
+                          </span>
                           <button
                             type="button"
                             className="secondary-button"
-                            onClick={() => void navigator.clipboard.writeText(challenge.metaTag)}
+                            disabled={!canManageWorkspace || billing.plan === plan.key}
+                            onClick={() => void startCheckout(plan.key)}
                           >
-                            Copy meta tag
+                            {billing.plan === plan.key
+                              ? `${plan.name} is current`
+                              : `Choose ${plan.name} with Stripe Checkout`}
                           </button>
-                        </div>
-                      ) : null}
-                      {verificationMessage ? (
-                        <p className="success-message" role="status">
-                          {verificationMessage}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <div className="scan-box" aria-labelledby="scan-history-title">
-                    <div>
-                      <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
-                      <p>
-                        Each scan checks a limited set of eligible public pages on the verified
-                        origin. Automated testing detects only a subset of accessibility issues.
-                        Human evaluation is required for a complete assessment.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={
-                        !canManageWorkspace || selectedSite.status !== 'active' || scanRequesting
-                      }
-                      onClick={() => void runScan()}
-                    >
-                      {scanRequesting ? 'Requesting…' : 'Run scan'}
-                    </button>
-                    {selectedSite.status !== 'active' ? (
-                      <p className="form-error" role="status">
-                        Current ownership verification is required before scans can be queued.
-                      </p>
-                    ) : null}
-                    {scans.length === 0 ? (
-                      <p>No crawl scan history yet.</p>
-                    ) : (
-                      <ul className="scan-history">
-                        {scans.map((scan) => (
-                          <li key={scan.id}>
-                            <span>
-                              <strong className={`status status-${scan.status}`}>
-                                {scan.status}
-                              </strong>
-                              <small>{new Date(scan.createdAt).toLocaleString()}</small>
-                            </span>
-                            {scan.errorCode ? <code>{scan.errorCode}</code> : null}
-                            <small>
-                              {scan.pagesCompleted}/{scan.pagesDiscovered} pages completed ·{' '}
-                              {scan._count.occurrences} automated issue occurrence
-                              {scan._count.occurrences === 1 ? '' : 's'} · coverage{' '}
-                              {scan.coverageComplete ? 'complete' : 'partial'}
-                            </small>
-                            <small>
-                              {scan.newIssues} new · {scan.fixedIssues} fixed ·{' '}
-                              {scan.regressedIssues} regressed
-                            </small>
-                            {scan.partialReason ? <code>{scan.partialReason}</code> : null}
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              onClick={() => void viewScan(scan.id)}
-                            >
-                              View scan details
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {scanTotal > 20 ? (
-                      <div className="pagination" aria-label="Scan history pagination">
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={scanPage === 1}
-                          onClick={() => setScanPage((page) => Math.max(1, page - 1))}
-                        >
-                          Previous scans
-                        </button>
-                        <span>
-                          Page {scanPage} of {Math.ceil(scanTotal / 20)}
-                        </span>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={scanPage >= Math.ceil(scanTotal / 20)}
-                          onClick={() => setScanPage((page) => page + 1)}
-                        >
-                          Next scans
-                        </button>
-                      </div>
-                    ) : null}
-                    {latestScanDetail?.pages.some((page) => page.occurrences?.length) ? (
-                      <div className="issue-summary">
-                        <h4>Latest automated findings</h4>
-                        <ul>
-                          {latestScanDetail.pages.flatMap((page) =>
-                            (page.occurrences ?? []).map((occurrence) => (
-                              <li key={occurrence.id}>
-                                <strong>{occurrence.issue.axeRuleId}</strong>
-                                <span>{occurrence.issue.title}</span>
-                                <small>
-                                  {occurrence.impact} · {page.finalUrl}
-                                </small>
-                              </li>
-                            )),
-                          )}
-                        </ul>
-                      </div>
-                    ) : latestScanDetail?.status === 'completed' ? (
-                      <p>No axe-core violations were detected on the completed crawl pages.</p>
-                    ) : null}
-                    {latestScanDetail ? (
-                      <section className="detail-panel" aria-labelledby="scan-detail-title">
-                        <h4 id="scan-detail-title">Selected scan detail</h4>
-                        <p>
-                          <span className={`status status-${latestScanDetail.status}`}>
-                            {latestScanDetail.status}
-                          </span>{' '}
-                          {latestScanDetail.pagesCompleted}/{latestScanDetail.pagesDiscovered} pages
-                          completed; {latestScanDetail.pagesFailed} failed. Coverage is{' '}
-                          {latestScanDetail.coverageComplete ? 'complete' : 'partial'}.
-                        </p>
-                        {latestScanDetail.partialReason || latestScanDetail.errorCode ? (
-                          <p className="coverage-warning">
-                            {latestScanDetail.partialReason ?? latestScanDetail.errorCode}
-                          </p>
-                        ) : null}
-                        <ul className="page-list">
-                          {latestScanDetail.pages.map((page) => (
-                            <li key={page.id}>
-                              <code>{page.finalUrl}</code>
-                              <span>
-                                {page.outcome}; {page.issueCount} automated findings
-                              </span>
-                              {page.artifacts?.[0] ? (
-                                <button
-                                  type="button"
-                                  className="secondary-button"
-                                  onClick={() => void openScreenshot(page.artifacts![0]!.id)}
-                                >
-                                  Open screenshot evidence for {page.normalizedRoute}
-                                </button>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                        {latestScanDetail._count.occurrences === 0 ? (
-                          <p>
-                            0 automated issues were found in this scan. This does not mean the Site
-                            has no accessibility issues; human evaluation remains required.
-                          </p>
-                        ) : null}
-                      </section>
+                        </li>
+                      ))}
+                    </ul>
+                    <p>
+                      A Checkout return page never changes entitlements by itself. AccessPulse waits
+                      for verified Stripe subscription state. Downgrades do not delete Sites,
+                      findings, or evidence.
+                    </p>
+                  </section>
+                ) : null}
+                {dashboard.scans.recentFailures || dashboard.scans.recentPartial ? (
+                  <div className="coverage-warning" role="status">
+                    <strong>Recent coverage needs attention</strong>
+                    <span>
+                      {dashboard.scans.recentFailures} failed and {dashboard.scans.recentPartial}{' '}
+                      partial scans in the last 30 days.
+                    </span>
+                  </div>
+                ) : null}
+                <section className="sites-panel" aria-labelledby="recent-activity-title">
+                  <p className="eyebrow">Activity</p>
+                  <h2 id="recent-activity-title">Recent organization scans</h2>
+                  {dashboard.recentScans.length ? (
+                    <ul className="scan-history">
+                      {dashboard.recentScans.map((scan) => (
+                        <li key={scan.id}>
+                          <span>
+                            <strong>{scan.status}</strong>
+                            <small>{new Date(scan.createdAt).toLocaleString()}</small>
+                          </span>
+                          <small>
+                            {scan.pagesCompleted}/{scan.pagesDiscovered} pages · {scan.newIssues}{' '}
+                            new · {scan.regressedIssues} regressed
+                          </small>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>No organization scan activity yet.</p>
+                  )}
+                </section>
+                <section className="sites-panel" id="sites" aria-labelledby="sites-title">
+                  <div>
+                    <p className="eyebrow">Sites</p>
+                    <h2 id="sites-title">
+                      {sites.length === 0 ? 'Add your first site' : `${sites.length} sites`}
+                    </h2>
+                    {canManageWorkspace ? (
+                      <form className="site-form" onSubmit={(event) => void createSite(event)}>
+                        <label>
+                          Site name
+                          <input
+                            name="name"
+                            required
+                            minLength={2}
+                            maxLength={100}
+                            placeholder="Storefront"
+                          />
+                        </label>
+                        <label>
+                          Website URL
+                          <input
+                            name="url"
+                            type="url"
+                            required
+                            maxLength={2048}
+                            placeholder="https://example.com"
+                          />
+                        </label>
+                        <button type="submit">Add site</button>
+                      </form>
                     ) : null}
                   </div>
-                  <div className="scan-box" aria-labelledby="issues-title">
-                    <div>
-                      <h3 id="issues-title">Automated findings</h3>
+                  {sites.length === 0 ? (
+                    <div className="empty-state compact-empty">
+                      <strong>No sites yet</strong>
                       <p>
-                        Generated by axe-core and bounded automated scanning. Status describes the
-                        AccessPulse workflow, not accessibility compliance.
+                        Add a public HTTP or HTTPS website. Private and local network destinations
+                        are rejected.
                       </p>
                     </div>
-                    <form
-                      className="filter-form"
-                      role="search"
-                      onSubmit={(event) => event.preventDefault()}
-                    >
-                      <label>
-                        Search issues
-                        <input
-                          type="search"
-                          value={issueSearch}
-                          onChange={(event) => {
-                            setIssuePage(1);
-                            setIssueSearch(event.target.value);
-                          }}
-                          placeholder="Rule, title, or route"
-                        />
-                      </label>
-                      <label>
-                        Status
-                        <select
-                          value={issueStatusFilter}
-                          onChange={(event) => {
-                            setIssuePage(1);
-                            setIssueStatusFilter(event.target.value);
-                          }}
-                        >
-                          <option value="">All statuses</option>
-                          <option value="open">Open</option>
-                          <option value="regressed">Regressed</option>
-                          <option value="fixed">Fixed</option>
-                          <option value="ignored">Ignored</option>
-                          <option value="needs_manual_review">Needs manual review</option>
-                        </select>
-                      </label>
-                      <label>
-                        Impact
-                        <select
-                          value={issueImpactFilter}
-                          onChange={(event) => {
-                            setIssuePage(1);
-                            setIssueImpactFilter(event.target.value);
-                          }}
-                        >
-                          <option value="">All impacts</option>
-                          <option value="critical">Critical</option>
-                          <option value="serious">Serious</option>
-                          <option value="moderate">Moderate</option>
-                          <option value="minor">Minor</option>
-                          <option value="needs_review">Needs review</option>
-                        </select>
-                      </label>
-                      <label>
-                        Axe rule
-                        <input
-                          value={issueRuleFilter}
-                          maxLength={100}
-                          onChange={(event) => {
-                            setIssuePage(1);
-                            setIssueRuleFilter(event.target.value);
-                          }}
-                          placeholder="image-alt"
-                        />
-                      </label>
-                      <label>
-                        Route
-                        <input
-                          value={issueRouteFilter}
-                          maxLength={2048}
-                          onChange={(event) => {
-                            setIssuePage(1);
-                            setIssueRouteFilter(event.target.value);
-                          }}
-                          placeholder="/pricing"
-                        />
-                      </label>
-                      <label>
-                        Sort by
-                        <select
-                          value={issueSort}
-                          onChange={(event) => {
-                            setIssuePage(1);
-                            setIssueSort(event.target.value);
-                          }}
-                        >
-                          <option value="lastSeen">Last seen</option>
-                          <option value="firstSeen">First seen</option>
-                          <option value="impact">Impact</option>
-                          <option value="status">Status</option>
-                          <option value="route">Route</option>
-                          <option value="rule">Rule</option>
-                        </select>
-                      </label>
-                      <label>
-                        Direction
-                        <select
-                          value={issueDirection}
-                          onChange={(event) => {
-                            setIssuePage(1);
-                            setIssueDirection(event.target.value);
-                          }}
-                        >
-                          <option value="desc">Descending</option>
-                          <option value="asc">Ascending</option>
-                        </select>
-                      </label>
-                    </form>
-                    <p aria-live="polite">
-                      Showing {issues.length} of {issueTotal} automated issues on page {issuePage}.
-                    </p>
-                    {issues.length === 0 ? (
-                      <p>
-                        No automated issues match these filters. Automated testing covers only a
-                        subset of accessibility barriers.
-                      </p>
-                    ) : (
-                      <ul className="scan-history">
-                        {issues.map((issue) => (
-                          <li key={issue.id}>
+                  ) : (
+                    <ul className="site-list" aria-label="Organization sites">
+                      {sites.map((site) => (
+                        <li key={site.id}>
+                          <button
+                            className={
+                              selectedSite?.id === site.id ? 'site-row selected' : 'site-row'
+                            }
+                            type="button"
+                            onClick={() => {
+                              setSelectedSite(site);
+                              setScanPage(1);
+                              setIssuePage(1);
+                              setChallenge(null);
+                              setVerificationMessage(null);
+                              setScans([]);
+                              scanIdempotencyKey.current = null;
+                            }}
+                          >
                             <span>
-                              <strong>{issue.axeRuleId}</strong>
-                              <small>
-                                {issue.normalizedRoute} · {issue.impact} ·{' '}
-                                <span className={`status status-${issue.status}`}>
-                                  {issue.status.replaceAll('_', ' ')}
-                                </span>
-                              </small>
-                              <small>
-                                First {new Date(issue.firstSeenAt).toLocaleString()} · last{' '}
-                                {new Date(issue.lastSeenAt).toLocaleString()}
-                              </small>
+                              <strong>{site.name}</strong>
+                              <small>{site.origin}</small>
                             </span>
+                            <StatusBadge
+                              value={site.status === 'active' ? 'verified' : site.status}
+                            />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+                {selectedSite ? (
+                  <section className="site-detail" aria-labelledby="site-detail-title">
+                    <div className="site-hero">
+                      <div>
+                        <p className="eyebrow">Site workspace</p>
+                        <h2 id="site-detail-title">{selectedSite.name}</h2>
+                        <a href={selectedSite.origin}>{selectedSite.origin}</a>
+                      </div>
+                      <StatusBadge
+                        value={selectedSite.status === 'active' ? 'verified' : selectedSite.status}
+                      />
+                    </div>
+                    <nav className="section-tabs sticky-tabs" aria-label="Site detail sections">
+                      <a href="#site-overview">Overview</a>
+                      <a href="#scans">Scans</a>
+                      <a href="#issues">Issues</a>
+                      <a href="#manual-review">Manual Review</a>
+                      <a href="#evidence">Evidence</a>
+                      <a href="#site-settings">Settings</a>
+                    </nav>
+                    <div id="site-overview" />
+                    <dl>
+                      <div>
+                        <dt>Canonical origin</dt>
+                        <dd>
+                          <a href={selectedSite.origin}>{selectedSite.origin}</a>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Verification</dt>
+                        <dd>{selectedSite.status.replace('_', ' ')}</dd>
+                      </div>
+                      <div>
+                        <dt>Verification expires</dt>
+                        <dd>
+                          {selectedSite.verificationExpiresAt
+                            ? new Date(selectedSite.verificationExpiresAt).toLocaleString()
+                            : 'Not currently verified'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Created</dt>
+                        <dd>{new Date(selectedSite.createdAt).toLocaleString()}</dd>
+                      </div>
+                      <div>
+                        <dt>Updated</dt>
+                        <dd>{new Date(selectedSite.updatedAt).toLocaleString()}</dd>
+                      </div>
+                    </dl>
+                    {siteDashboard ? (
+                      <div className="metric-grid compact-metrics" aria-label="Site health summary">
+                        <article>
+                          <strong>{siteDashboard.issues.open}</strong>
+                          <span>Open automated issues</span>
+                        </article>
+                        <article
+                          className={siteDashboard.issues.regressed ? 'metric-warning' : undefined}
+                        >
+                          <strong>{siteDashboard.issues.regressed}</strong>
+                          <span>Regressions</span>
+                        </article>
+                        <article>
+                          <strong>{siteDashboard.issues.fixed}</strong>
+                          <span>Recently tracked as fixed</span>
+                        </article>
+                        <article>
+                          <strong>
+                            {siteDashboard.manualReview.reviewed}/{siteDashboard.manualReview.total}
+                          </strong>
+                          <span>Manual checks reviewed</span>
+                        </article>
+                      </div>
+                    ) : null}
+                    {canManageWorkspace ? (
+                      <form className="inline-form" onSubmit={(event) => void updateSite(event)}>
+                        <label>
+                          Display name
+                          <input
+                            name="name"
+                            defaultValue={selectedSite.name}
+                            required
+                            minLength={2}
+                            maxLength={100}
+                          />
+                        </label>
+                        <button type="submit" className="secondary-button">
+                          Save name
+                        </button>
+                      </form>
+                    ) : null}
+                    {canManageWorkspace ? (
+                      <div className="verification-box">
+                        <div className="section-heading-icon">
+                          <span>
+                            <AppIcon name="shield" />
+                          </span>
+                          <div>
+                            <p className="eyebrow">Ownership control</p>
+                            <h3>HTML meta-tag verification</h3>
+                          </div>
+                        </div>
+                        <p>
+                          Requesting a new challenge rotates any pending token. The raw token is
+                          shown only once.
+                        </p>
+                        <ol className="verification-steps">
+                          <li>
+                            <span>1</span>Request verification
+                          </li>
+                          <li>
+                            <span>2</span>Add the meta tag
+                          </li>
+                          <li>
+                            <span>3</span>Check verification
+                          </li>
+                          <li>
+                            <span>4</span>Start monitoring
+                          </li>
+                        </ol>
+                        <div className="button-row">
+                          <button type="button" onClick={() => void requestVerification()}>
+                            Request verification
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => void checkVerification()}
+                          >
+                            Check verification
+                          </button>
+                        </div>
+                        {challenge ? (
+                          <div className="meta-instructions">
+                            <p>
+                              Add this tag inside the public home page’s <code>&lt;head&gt;</code>{' '}
+                              before {new Date(challenge.expiresAt).toLocaleString()}:
+                            </p>
+                            <code>{challenge.metaTag}</code>
                             <button
                               type="button"
                               className="secondary-button"
-                              onClick={() => void viewIssue(issue.id)}
+                              onClick={() => {
+                                void navigator.clipboard.writeText(challenge.metaTag);
+                                setCopyConfirmed(true);
+                                window.setTimeout(() => setCopyConfirmed(false), 1800);
+                              }}
                             >
-                              View {issue.axeRuleId} evidence
+                              {copyConfirmed ? 'Copied' : 'Copy meta tag'}
                             </button>
-                            {canManageWorkspace ? (
+                          </div>
+                        ) : null}
+                        {verificationMessage ? (
+                          <p className="success-message" role="status">
+                            {verificationMessage}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <div className="scan-box" id="scans" aria-labelledby="scan-history-title">
+                      <div>
+                        <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
+                        <p>
+                          Each scan checks a limited set of eligible public pages on the verified
+                          origin. Automated testing detects only a subset of accessibility issues.
+                          Human evaluation is required for a complete assessment.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={
+                          !canManageWorkspace || selectedSite.status !== 'active' || scanRequesting
+                        }
+                        onClick={() => void runScan()}
+                      >
+                        {scanRequesting ? 'Requesting…' : 'Run scan'}
+                      </button>
+                      {selectedSite.status !== 'active' ? (
+                        <p className="form-error" role="status">
+                          Current ownership verification is required before scans can be queued.
+                        </p>
+                      ) : null}
+                      {scans.length === 0 ? (
+                        <p>No crawl scan history yet.</p>
+                      ) : (
+                        <ul className="scan-history">
+                          {scans.map((scan) => (
+                            <li key={scan.id}>
+                              <span>
+                                <strong className={`status status-${scan.status}`}>
+                                  {scan.status}
+                                </strong>
+                                <small>{new Date(scan.createdAt).toLocaleString()}</small>
+                              </span>
+                              {scan.errorCode ? <code>{scan.errorCode}</code> : null}
+                              <small>
+                                {scan.pagesCompleted}/{scan.pagesDiscovered} pages completed ·{' '}
+                                {scan._count.occurrences} automated issue occurrence
+                                {scan._count.occurrences === 1 ? '' : 's'} · coverage{' '}
+                                {scan.coverageComplete ? 'complete' : 'partial'}
+                              </small>
+                              <small>
+                                {scan.newIssues} new · {scan.fixedIssues} fixed ·{' '}
+                                {scan.regressedIssues} regressed
+                              </small>
+                              {scan.partialReason ? <code>{scan.partialReason}</code> : null}
                               <button
                                 type="button"
                                 className="secondary-button"
-                                onClick={() => void changeIssueStatus(issue)}
+                                onClick={() => void viewScan(scan.id)}
                               >
-                                {issue.status === 'ignored' ? 'Unignore' : 'Ignore'}
+                                View scan details
                               </button>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {issueTotal > 25 ? (
-                      <div className="pagination" aria-label="Issue pagination">
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={issuePage === 1}
-                          onClick={() => setIssuePage((page) => Math.max(1, page - 1))}
-                        >
-                          Previous issues
-                        </button>
-                        <span>
-                          Page {issuePage} of {Math.ceil(issueTotal / 25)}
-                        </span>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={issuePage >= Math.ceil(issueTotal / 25)}
-                          onClick={() => setIssuePage((page) => page + 1)}
-                        >
-                          Next issues
-                        </button>
-                      </div>
-                    ) : null}
-                    {selectedIssue ? (
-                      <section className="detail-panel" aria-labelledby="issue-detail-title">
-                        <div className="detail-heading">
-                          <div>
-                            <p className="eyebrow">Automated issue detail</p>
-                            <h4 id="issue-detail-title">{selectedIssue.title}</h4>
-                          </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {scanTotal > 20 ? (
+                        <div className="pagination" aria-label="Scan history pagination">
                           <button
                             type="button"
                             className="secondary-button"
-                            onClick={() => setSelectedIssue(null)}
+                            disabled={scanPage === 1}
+                            onClick={() => setScanPage((page) => Math.max(1, page - 1))}
                           >
-                            Close issue detail
+                            Previous scans
+                          </button>
+                          <span>
+                            Page {scanPage} of {Math.ceil(scanTotal / 20)}
+                          </span>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={scanPage >= Math.ceil(scanTotal / 20)}
+                            onClick={() => setScanPage((page) => page + 1)}
+                          >
+                            Next scans
                           </button>
                         </div>
-                        <dl>
-                          <div>
-                            <dt>Rule</dt>
-                            <dd>{selectedIssue.axeRuleId}</dd>
-                          </div>
-                          <div>
-                            <dt>Status</dt>
-                            <dd>{selectedIssue.status.replaceAll('_', ' ')}</dd>
-                          </div>
-                          <div>
-                            <dt>Impact</dt>
-                            <dd>{selectedIssue.impact}</dd>
-                          </div>
-                          <div>
-                            <dt>Route</dt>
-                            <dd>
-                              <code>{selectedIssue.normalizedRoute}</code>
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>First seen</dt>
-                            <dd>{new Date(selectedIssue.firstSeenAt).toLocaleString()}</dd>
-                          </div>
-                          <div>
-                            <dt>Last seen</dt>
-                            <dd>{new Date(selectedIssue.lastSeenAt).toLocaleString()}</dd>
-                          </div>
-                        </dl>
-                        <p>{selectedIssue.description}</p>
-                        {safeHttpUrl(selectedIssue.helpUrl) ? (
+                      ) : null}
+                      {latestScanDetail?.pages.some((page) => page.occurrences?.length) ? (
+                        <div className="issue-summary">
+                          <h4>Latest automated findings</h4>
+                          <ul>
+                            {latestScanDetail.pages.flatMap((page) =>
+                              (page.occurrences ?? []).map((occurrence) => (
+                                <li key={occurrence.id}>
+                                  <strong>{occurrence.issue.axeRuleId}</strong>
+                                  <span>{occurrence.issue.title}</span>
+                                  <small>
+                                    {occurrence.impact} · {page.finalUrl}
+                                  </small>
+                                </li>
+                              )),
+                            )}
+                          </ul>
+                        </div>
+                      ) : latestScanDetail?.status === 'completed' ? (
+                        <p>No axe-core violations were detected on the completed crawl pages.</p>
+                      ) : null}
+                      {latestScanDetail ? (
+                        <section
+                          className="detail-panel"
+                          id="evidence"
+                          aria-labelledby="scan-detail-title"
+                        >
+                          <h4 id="scan-detail-title">Selected scan detail</h4>
                           <p>
-                            <a
-                              href={safeHttpUrl(selectedIssue.helpUrl)!}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              Read axe rule guidance
-                            </a>
+                            <span className={`status status-${latestScanDetail.status}`}>
+                              {latestScanDetail.status}
+                            </span>{' '}
+                            {latestScanDetail.pagesCompleted}/{latestScanDetail.pagesDiscovered}{' '}
+                            pages completed; {latestScanDetail.pagesFailed} failed. Coverage is{' '}
+                            {latestScanDetail.coverageComplete ? 'complete' : 'partial'}.
                           </p>
-                        ) : null}
+                          {latestScanDetail.partialReason || latestScanDetail.errorCode ? (
+                            <p className="coverage-warning">
+                              {latestScanDetail.partialReason ?? latestScanDetail.errorCode}
+                            </p>
+                          ) : null}
+                          <ul className="page-list">
+                            {latestScanDetail.pages.map((page) => (
+                              <li key={page.id}>
+                                <code>{page.finalUrl}</code>
+                                <span>
+                                  {page.outcome}; {page.issueCount} automated findings
+                                </span>
+                                {page.artifacts?.[0] ? (
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    onClick={() => void openScreenshot(page.artifacts![0]!.id)}
+                                  >
+                                    Open screenshot evidence for {page.normalizedRoute}
+                                  </button>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                          {latestScanDetail._count.occurrences === 0 ? (
+                            <p>
+                              0 automated issues were found in this scan. This does not mean the
+                              Site has no accessibility issues; human evaluation remains required.
+                            </p>
+                          ) : null}
+                        </section>
+                      ) : null}
+                    </div>
+                    <div className="scan-box" id="issues" aria-labelledby="issues-title">
+                      <div>
+                        <h3 id="issues-title">Automated findings</h3>
                         <p>
-                          <strong>Axe tags:</strong>{' '}
-                          {(selectedIssue.axeTags ?? []).join(', ') || 'None recorded'}
+                          Generated by axe-core and bounded automated scanning. Status describes the
+                          AccessPulse workflow, not accessibility compliance.
                         </p>
-                        <h5>Occurrence history</h5>
-                        <ul className="evidence-list">
-                          {(selectedIssue.occurrences ?? []).map((occurrence) => (
-                            <li key={occurrence.id}>
-                              <strong>{occurrence.scannedPage.normalizedRoute}</strong>
-                              <span>{new Date(occurrence.createdAt).toLocaleString()}</span>
-                              <p>{occurrence.summary}</p>
-                              <code>{occurrence.htmlSnippet}</code>
-                              <small>
-                                Stable locator: <code>{occurrence.stableLocator}</code>
-                              </small>
-                              {occurrence.scannedPage.artifacts?.[0] ? (
+                      </div>
+                      <form
+                        className="filter-form"
+                        role="search"
+                        onSubmit={(event) => event.preventDefault()}
+                      >
+                        <label>
+                          Search issues
+                          <input
+                            type="search"
+                            value={issueSearch}
+                            onChange={(event) => {
+                              setIssuePage(1);
+                              setIssueSearch(event.target.value);
+                            }}
+                            placeholder="Rule, title, or route"
+                          />
+                        </label>
+                        <label>
+                          Status
+                          <select
+                            value={issueStatusFilter}
+                            onChange={(event) => {
+                              setIssuePage(1);
+                              setIssueStatusFilter(event.target.value);
+                            }}
+                          >
+                            <option value="">All statuses</option>
+                            <option value="open">Open</option>
+                            <option value="regressed">Regressed</option>
+                            <option value="fixed">Fixed</option>
+                            <option value="ignored">Ignored</option>
+                            <option value="needs_manual_review">Needs manual review</option>
+                          </select>
+                        </label>
+                        <label>
+                          Impact
+                          <select
+                            value={issueImpactFilter}
+                            onChange={(event) => {
+                              setIssuePage(1);
+                              setIssueImpactFilter(event.target.value);
+                            }}
+                          >
+                            <option value="">All impacts</option>
+                            <option value="critical">Critical</option>
+                            <option value="serious">Serious</option>
+                            <option value="moderate">Moderate</option>
+                            <option value="minor">Minor</option>
+                            <option value="needs_review">Needs review</option>
+                          </select>
+                        </label>
+                        <label>
+                          Axe rule
+                          <input
+                            value={issueRuleFilter}
+                            maxLength={100}
+                            onChange={(event) => {
+                              setIssuePage(1);
+                              setIssueRuleFilter(event.target.value);
+                            }}
+                            placeholder="image-alt"
+                          />
+                        </label>
+                        <label>
+                          Route
+                          <input
+                            value={issueRouteFilter}
+                            maxLength={2048}
+                            onChange={(event) => {
+                              setIssuePage(1);
+                              setIssueRouteFilter(event.target.value);
+                            }}
+                            placeholder="/pricing"
+                          />
+                        </label>
+                        <label>
+                          Sort by
+                          <select
+                            value={issueSort}
+                            onChange={(event) => {
+                              setIssuePage(1);
+                              setIssueSort(event.target.value);
+                            }}
+                          >
+                            <option value="lastSeen">Last seen</option>
+                            <option value="firstSeen">First seen</option>
+                            <option value="impact">Impact</option>
+                            <option value="status">Status</option>
+                            <option value="route">Route</option>
+                            <option value="rule">Rule</option>
+                          </select>
+                        </label>
+                        <label>
+                          Direction
+                          <select
+                            value={issueDirection}
+                            onChange={(event) => {
+                              setIssuePage(1);
+                              setIssueDirection(event.target.value);
+                            }}
+                          >
+                            <option value="desc">Descending</option>
+                            <option value="asc">Ascending</option>
+                          </select>
+                        </label>
+                      </form>
+                      <p aria-live="polite">
+                        Showing {issues.length} of {issueTotal} automated issues on page {issuePage}
+                        .
+                      </p>
+                      {issues.length === 0 ? (
+                        <p>
+                          No automated issues match these filters. Automated testing covers only a
+                          subset of accessibility barriers.
+                        </p>
+                      ) : (
+                        <ul className="scan-history">
+                          {issues.map((issue) => (
+                            <li key={issue.id}>
+                              <span>
+                                <strong>{issue.title || issue.axeRuleId}</strong>
+                                <small>
+                                  {issue.axeRuleId} · {issue.normalizedRoute} ·{' '}
+                                  <StatusBadge value={issue.impact} />{' '}
+                                  <StatusBadge value={issue.status} />
+                                </small>
+                                <small>
+                                  First {new Date(issue.firstSeenAt).toLocaleString()} · last{' '}
+                                  {new Date(issue.lastSeenAt).toLocaleString()}
+                                </small>
+                              </span>
+                              <button
+                                type="button"
+                                className="secondary-button"
+                                onClick={() => void viewIssue(issue.id)}
+                              >
+                                View {issue.axeRuleId} evidence
+                              </button>
+                              {canManageWorkspace ? (
                                 <button
                                   type="button"
                                   className="secondary-button"
-                                  onClick={() =>
-                                    void openScreenshot(occurrence.scannedPage.artifacts![0]!.id)
-                                  }
+                                  onClick={() => void changeIssueStatus(issue)}
                                 >
-                                  Open screenshot evidence for{' '}
-                                  {occurrence.scannedPage.normalizedRoute}
+                                  {issue.status === 'ignored' ? 'Unignore' : 'Ignore'}
                                 </button>
                               ) : null}
                             </li>
                           ))}
                         </ul>
+                      )}
+                      {issueTotal > 25 ? (
+                        <div className="pagination" aria-label="Issue pagination">
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={issuePage === 1}
+                            onClick={() => setIssuePage((page) => Math.max(1, page - 1))}
+                          >
+                            Previous issues
+                          </button>
+                          <span>
+                            Page {issuePage} of {Math.ceil(issueTotal / 25)}
+                          </span>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={issuePage >= Math.ceil(issueTotal / 25)}
+                            onClick={() => setIssuePage((page) => page + 1)}
+                          >
+                            Next issues
+                          </button>
+                        </div>
+                      ) : null}
+                      {selectedIssue ? (
+                        <section className="detail-panel" aria-labelledby="issue-detail-title">
+                          <div className="detail-heading">
+                            <div>
+                              <p className="eyebrow">Automated issue detail</p>
+                              <h4 id="issue-detail-title">{selectedIssue.title}</h4>
+                            </div>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => setSelectedIssue(null)}
+                            >
+                              Close issue detail
+                            </button>
+                          </div>
+                          <dl>
+                            <div>
+                              <dt>Rule</dt>
+                              <dd>{selectedIssue.axeRuleId}</dd>
+                            </div>
+                            <div>
+                              <dt>Status</dt>
+                              <dd>{selectedIssue.status.replaceAll('_', ' ')}</dd>
+                            </div>
+                            <div>
+                              <dt>Impact</dt>
+                              <dd>{selectedIssue.impact}</dd>
+                            </div>
+                            <div>
+                              <dt>Route</dt>
+                              <dd>
+                                <code>{selectedIssue.normalizedRoute}</code>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>First seen</dt>
+                              <dd>{new Date(selectedIssue.firstSeenAt).toLocaleString()}</dd>
+                            </div>
+                            <div>
+                              <dt>Last seen</dt>
+                              <dd>{new Date(selectedIssue.lastSeenAt).toLocaleString()}</dd>
+                            </div>
+                          </dl>
+                          <p>{selectedIssue.description}</p>
+                          {safeHttpUrl(selectedIssue.helpUrl) ? (
+                            <p>
+                              <a
+                                href={safeHttpUrl(selectedIssue.helpUrl)!}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Read axe rule guidance
+                              </a>
+                            </p>
+                          ) : null}
+                          <p>
+                            <strong>Axe tags:</strong>{' '}
+                            {(selectedIssue.axeTags ?? []).join(', ') || 'None recorded'}
+                          </p>
+                          <h5>Occurrence history</h5>
+                          <ul className="evidence-list">
+                            {(selectedIssue.occurrences ?? []).map((occurrence) => (
+                              <li key={occurrence.id}>
+                                <strong>{occurrence.scannedPage.normalizedRoute}</strong>
+                                <span>{new Date(occurrence.createdAt).toLocaleString()}</span>
+                                <p>{occurrence.summary}</p>
+                                <code>{occurrence.htmlSnippet}</code>
+                                <small>
+                                  Stable locator: <code>{occurrence.stableLocator}</code>
+                                </small>
+                                {occurrence.scannedPage.artifacts?.[0] ? (
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    onClick={() =>
+                                      void openScreenshot(occurrence.scannedPage.artifacts![0]!.id)
+                                    }
+                                  >
+                                    Open screenshot evidence for{' '}
+                                    {occurrence.scannedPage.normalizedRoute}
+                                  </button>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      ) : null}
+                    </div>
+                    <div
+                      className="scan-box"
+                      id="manual-review"
+                      aria-labelledby="manual-review-title"
+                    >
+                      <div>
+                        <p className="eyebrow">Human workflow</p>
+                        <h3 id="manual-review-title">Manual review checklist</h3>
+                        <p>
+                          These checks require knowledgeable human evaluation and are never marked
+                          pass or fail by axe-core. Completing them does not create a compliance
+                          certificate.
+                        </p>
+                      </div>
+                      {manualChecks ? (
+                        <>
+                          <p aria-live="polite">
+                            {manualChecks.reviewed} of {manualChecks.total} checks reviewed ·
+                            checklist version {manualChecks.checklistVersion}
+                          </p>
+                          <div className="progress-track" aria-hidden="true">
+                            <span
+                              style={{
+                                width: `${manualChecks.total ? (manualChecks.reviewed / manualChecks.total) * 100 : 0}%`,
+                              }}
+                            />
+                          </div>
+                          <ul className="manual-check-list">
+                            {manualChecks.checks.map((check) => (
+                              <li key={check.id}>
+                                <div>
+                                  <span className="status">{check.category}</span>
+                                  <h4>{check.title}</h4>
+                                  <p>{check.guidance}</p>
+                                </div>
+                                <form onSubmit={(event) => void updateManualCheck(event, check.id)}>
+                                  <label>
+                                    Review state
+                                    <select name="status" defaultValue={check.status}>
+                                      <option value="not_started">Not reviewed</option>
+                                      <option value="pass">Pass</option>
+                                      <option value="fail">Needs attention</option>
+                                      <option value="needs_review">Further review needed</option>
+                                      <option value="not_applicable">Not applicable</option>
+                                    </select>
+                                  </label>
+                                  <label>
+                                    Reviewer notes (optional)
+                                    <textarea
+                                      name="notes"
+                                      maxLength={2000}
+                                      rows={3}
+                                      defaultValue={check.notes ?? ''}
+                                    />
+                                  </label>
+                                  <button type="submit">Save manual review</button>
+                                  {check.reviewedAt ? (
+                                    <small>
+                                      Reviewed {new Date(check.reviewedAt).toLocaleString()} by{' '}
+                                      {check.assignee?.displayName ?? 'a team member'}
+                                    </small>
+                                  ) : null}
+                                </form>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : (
+                        <p>No manual review has been loaded yet.</p>
+                      )}
+                    </div>
+                    {canManageWorkspace ? (
+                      <section className="danger-zone" id="site-settings">
+                        <div>
+                          <p className="eyebrow">Site settings</p>
+                          <h3>Archive this Site</h3>
+                          <p>
+                            Stop future monitoring while retaining existing scan history and
+                            evidence.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="danger-button"
+                          onClick={() => void archiveSite()}
+                        >
+                          Archive site
+                        </button>
                       </section>
                     ) : null}
-                  </div>
-                  <div className="scan-box" aria-labelledby="manual-review-title">
-                    <div>
-                      <p className="eyebrow">Human workflow</p>
-                      <h3 id="manual-review-title">Manual review checklist</h3>
-                      <p>
-                        These checks require knowledgeable human evaluation and are never marked
-                        pass or fail by axe-core. Completing them does not create a compliance
-                        certificate.
-                      </p>
-                    </div>
-                    {manualChecks ? (
-                      <>
-                        <p aria-live="polite">
-                          {manualChecks.reviewed} of {manualChecks.total} checks reviewed ·
-                          checklist version {manualChecks.checklistVersion}
-                        </p>
-                        <div className="progress-track" aria-hidden="true">
-                          <span
-                            style={{
-                              width: `${manualChecks.total ? (manualChecks.reviewed / manualChecks.total) * 100 : 0}%`,
-                            }}
-                          />
-                        </div>
-                        <ul className="manual-check-list">
-                          {manualChecks.checks.map((check) => (
-                            <li key={check.id}>
-                              <div>
-                                <span className="status">{check.category}</span>
-                                <h4>{check.title}</h4>
-                                <p>{check.guidance}</p>
-                              </div>
-                              <form onSubmit={(event) => void updateManualCheck(event, check.id)}>
-                                <label>
-                                  Review state
-                                  <select name="status" defaultValue={check.status}>
-                                    <option value="not_started">Not reviewed</option>
-                                    <option value="pass">Pass</option>
-                                    <option value="fail">Needs attention</option>
-                                    <option value="needs_review">Further review needed</option>
-                                    <option value="not_applicable">Not applicable</option>
-                                  </select>
-                                </label>
-                                <label>
-                                  Reviewer notes (optional)
-                                  <textarea
-                                    name="notes"
-                                    maxLength={2000}
-                                    rows={3}
-                                    defaultValue={check.notes ?? ''}
-                                  />
-                                </label>
-                                <button type="submit">Save manual review</button>
-                                {check.reviewedAt ? (
-                                  <small>
-                                    Reviewed {new Date(check.reviewedAt).toLocaleString()} by{' '}
-                                    {check.assignee?.displayName ?? 'a team member'}
-                                  </small>
-                                ) : null}
-                              </form>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    ) : (
-                      <p>No manual review has been loaded yet.</p>
-                    )}
-                  </div>
-                  {canManageWorkspace ? (
-                    <button
-                      type="button"
-                      className="danger-button"
-                      onClick={() => void archiveSite()}
-                    >
-                      Archive site
-                    </button>
-                  ) : null}
-                </section>
-              ) : null}
-            </>
-          ) : (
-            <div className="empty-state">
-              <p className="eyebrow">Your workspace</p>
-              <h1 id="dashboard-title">Create your first organization</h1>
-              <p>
-                Organizations separate customers, memberships, sites, scan history, and evidence.
-              </p>
-            </div>
-          )}
-        </section>
+                  </section>
+                ) : null}
+              </>
+            ) : (
+              <div className="empty-state">
+                <p className="eyebrow">Your workspace</p>
+                <h1 id="dashboard-title">Create your first organization</h1>
+                <p>
+                  Organizations separate customers, memberships, sites, scan history, and evidence.
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
       </div>
+      <ConfirmationDialog
+        intent={confirmationIntent}
+        busy={confirmationBusy}
+        onCancel={() => setConfirmationIntent(null)}
+        onConfirm={(confirmation) => void confirmPendingAction(confirmation)}
+      />
     </main>
   );
 }
