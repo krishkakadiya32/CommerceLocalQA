@@ -109,4 +109,20 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(styles).toContain('@media (max-width: 620px)');
     expect(styles).toContain('--critical-soft');
   });
+
+  it('uses the approved dimensional monitoring language without fabricated claims', () => {
+    expect(source).toContain('CommerceMonitoringScene');
+    expect(source).toContain('commerce-scene');
+    expect(source).toContain('workspace-command-center');
+    expect(source).toContain('auth-proof-strip');
+    expect(source).toContain('Public pages only');
+    expect(source).toContain('Private and time-bound');
+    expect(styles).toContain('perspective:');
+    expect(styles).toContain('@keyframes scene-float');
+    expect(source).not.toContain('10K+');
+    expect(source).not.toContain('$250M');
+    expect(source).not.toContain('Accessibility Score');
+    expect(source).not.toContain('WCAG compliant');
+    expect(source).not.toContain('ADA compliant');
+  });
 });

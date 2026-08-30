@@ -304,6 +304,154 @@ function StatusBadge({ value }: { value: string }) {
   return <span className={`status status-${value}`}>{label}</span>;
 }
 
+function CommerceMonitoringScene() {
+  return (
+    <div className="commerce-scene" aria-hidden="true">
+      <span className="scene-orbit scene-orbit-one" />
+      <span className="scene-orbit scene-orbit-two" />
+      <span className="scene-node scene-node-one" />
+      <span className="scene-node scene-node-two" />
+      <span className="scene-node scene-node-three" />
+
+      <div className="floating-signal signal-automated">
+        <AppIcon name="scans" />
+        <span>
+          <strong>Bounded scans</strong>
+          <small>Public pages only</small>
+        </span>
+      </div>
+      <div className="floating-signal signal-evidence">
+        <AppIcon name="evidence" />
+        <span>
+          <strong>Evidence retained</strong>
+          <small>Private and time-bound</small>
+        </span>
+      </div>
+
+      <div className="monitor-preview">
+        <div className="monitor-preview-bar">
+          <span className="preview-brand">
+            <span>AP</span> AccessPulse
+          </span>
+          <span className="preview-live">Monitoring ready</span>
+        </div>
+        <div className="monitor-preview-body">
+          <aside className="preview-nav">
+            <span className="active">
+              <AppIcon name="overview" /> Overview
+            </span>
+            <span>
+              <AppIcon name="sites" /> Sites
+            </span>
+            <span>
+              <AppIcon name="issues" /> Issues
+            </span>
+            <span>
+              <AppIcon name="review" /> Human review
+            </span>
+          </aside>
+          <div className="preview-content">
+            <div className="preview-heading">
+              <span>
+                <small>Accessibility intelligence</small>
+                <strong>Storefront monitoring</strong>
+              </span>
+              <span className="preview-verified">Verified origin</span>
+            </div>
+            <div className="preview-status-grid">
+              <div>
+                <AppIcon name="sites" />
+                <span>
+                  <small>Site control</small>
+                  <strong>Ownership verified</strong>
+                </span>
+              </div>
+              <div>
+                <AppIcon name="scans" />
+                <span>
+                  <small>Monitoring boundary</small>
+                  <strong>Same-origin crawl</strong>
+                </span>
+              </div>
+              <div>
+                <AppIcon name="review" />
+                <span>
+                  <small>Assessment workflow</small>
+                  <strong>Humans in the loop</strong>
+                </span>
+              </div>
+            </div>
+            <div className="preview-lower-grid">
+              <div className="preview-chart-card">
+                <span>
+                  <strong>Issue lifecycle</strong>
+                  <small>Track fixes and regressions</small>
+                </span>
+                <svg viewBox="0 0 280 90" role="presentation">
+                  <defs>
+                    <linearGradient id="hero-chart-fill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#19704f" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="#19704f" stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <path className="chart-grid" d="M0 70H280M0 45H280M0 20H280" />
+                  <path
+                    className="chart-area"
+                    d="M0 68C35 66 43 28 76 36s46 34 78 12 48-28 78-4 31 12 48-2V90H0Z"
+                  />
+                  <path
+                    className="chart-line"
+                    d="M0 68C35 66 43 28 76 36s46 34 78 12 48-28 78-4 31 12 48-2"
+                  />
+                </svg>
+              </div>
+              <div className="preview-activity-card">
+                <strong>Monitoring workflow</strong>
+                <span>
+                  <i className="activity-dot activity-dot-success" /> Findings normalized
+                </span>
+                <span>
+                  <i className="activity-dot activity-dot-info" /> Evidence linked
+                </span>
+                <span>
+                  <i className="activity-dot activity-dot-warning" /> Human review required
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="storefront-object">
+        <span className="store-roof" />
+        <span className="store-awning">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="store-window">
+          <svg viewBox="0 0 48 48" role="presentation">
+            <path d="M12 14h4l4 18h17l4-12H19M23 38h.1M36 38h.1" />
+          </svg>
+        </span>
+        <span className="store-door" />
+      </div>
+      <div className="package-object">
+        <span className="package-tape" />
+        <span className="package-label">AP</span>
+      </div>
+      <div className="shield-object">
+        <AppIcon name="check" />
+      </div>
+      <div className="shopping-bag-object">
+        <span />
+        <AppIcon name="shield" />
+      </div>
+    </div>
+  );
+}
+
 function ConfirmationDialog({
   intent,
   busy,
@@ -1243,18 +1391,39 @@ export function AccessPulseApp() {
   if (!session) {
     return (
       <main className="auth-layout">
-        <section className="auth-intro" aria-labelledby="accesspulse-title">
+        <header className="auth-navigation">
           <a className="brand" href="#accesspulse-title">
             <span className="brand-mark" aria-hidden="true">
               AP
             </span>
             <span>AccessPulse</span>
           </a>
+          <nav aria-label="Public navigation">
+            <a href="#platform">Platform</a>
+            <a href="#accessibility-workflow">Workflow</a>
+            <a href="#security-boundary">Security</a>
+          </nav>
+          <div className="auth-navigation-actions">
+            <button className="text-button" type="button" onClick={() => setMode('signin')}>
+              Sign in
+            </button>
+            <button type="button" onClick={() => setMode('signup')}>
+              Get started <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </header>
+        <section className="auth-intro" id="platform" aria-labelledby="accesspulse-title">
           <div className="auth-story">
-            <p className="eyebrow">Continuous accessibility intelligence</p>
-            <h1 id="accesspulse-title">Track issues. Verify fixes. Keep humans in the loop.</h1>
+            <p className="eyebrow auth-eyebrow">
+              <span aria-hidden="true" /> Continuous accessibility intelligence
+            </p>
+            <h1 id="accesspulse-title">
+              Track issues. Verify fixes. <em>Keep humans in the loop.</em>
+            </h1>
             <p className="auth-lede">
-              Evidence-first monitoring for agencies and teams responsible for public websites.
+              AccessPulse helps ecommerce businesses and agencies monitor public websites, verify
+              fixes, retain trustworthy evidence, and keep knowledgeable human review in the
+              workflow.
             </p>
             <div className="auth-trust-grid" aria-label="AccessPulse capabilities">
               <span>
@@ -1267,7 +1436,15 @@ export function AccessPulseApp() {
                 <AppIcon name="review" /> Human review workflow
               </span>
             </div>
-            <div className="notice" role="note">
+            <div className="auth-cta-row">
+              <button type="button" onClick={() => setMode('signup')}>
+                Start monitoring <span aria-hidden="true">→</span>
+              </button>
+              <a className="secondary-button button-link" href="#secure-signin">
+                Secure sign in
+              </a>
+            </div>
+            <div className="notice" id="security-boundary" role="note">
               <AppIcon name="shield" />
               <div>
                 <strong>Automation supports—not replaces—expert review</strong>
@@ -1276,101 +1453,139 @@ export function AccessPulseApp() {
             </div>
           </div>
         </section>
-        <section className="auth-card" aria-labelledby="auth-title">
-          <div className="auth-card-icon" aria-hidden="true">
-            <AppIcon name="shield" />
-          </div>
-          <p className="eyebrow">
-            {mode === 'signup'
-              ? 'Create your account'
-              : mode === 'forgot' || mode === 'reset'
-                ? 'Account recovery'
-                : 'Welcome back'}
-          </p>
-          <h2 id="auth-title">
-            {mode === 'signup'
-              ? 'Start with AccessPulse'
-              : mode === 'forgot'
-                ? 'Forgot password'
-                : mode === 'reset'
-                  ? 'Choose a new password'
-                  : 'Sign in'}
-          </h2>
-          {accountMessage ? (
-            <p className="notice" role="status">
-              {accountMessage}
-            </p>
-          ) : null}
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <form onSubmit={(event) => void submitAuthentication(event)}>
-            {mode === 'signup' ? (
-              <label>
-                Name
-                <input name="displayName" autoComplete="name" required maxLength={80} />
-              </label>
-            ) : null}
-            {mode !== 'reset' ? (
-              <label>
-                Email
-                <input name="email" type="email" autoComplete="email" required maxLength={254} />
-              </label>
-            ) : null}
-            {mode !== 'forgot' ? (
-              <label>
-                {mode === 'reset' ? 'New password' : 'Password'}
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                  required
-                  minLength={12}
-                  maxLength={128}
-                />
-              </label>
-            ) : null}
-            {mode === 'reset' ? (
-              <label>
-                Confirm new password
-                <input
-                  name="confirmPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={12}
-                  maxLength={128}
-                />
-              </label>
-            ) : null}
-            <button type="submit" disabled={authSubmitting} aria-busy={authSubmitting}>
-              {authSubmitting
-                ? 'Please wait…'
-                : mode === 'signup'
-                  ? 'Create account'
-                  : mode === 'forgot'
-                    ? 'Send reset instructions'
-                    : mode === 'reset'
-                      ? 'Reset password'
-                      : 'Sign in'}
-            </button>
-          </form>
-          {mode === 'signin' ? (
-            <div className="auth-secondary-actions">
-              <button className="text-button" type="button" onClick={() => setMode('forgot')}>
-                Forgot password?
-              </button>
-              <button className="text-button" type="button" onClick={() => setMode('signup')}>
-                New to AccessPulse? Create an account
-              </button>
+        <section className="auth-visual-stage" id="accessibility-workflow">
+          <CommerceMonitoringScene />
+          <section className="auth-card" id="secure-signin" aria-labelledby="auth-title">
+            <div className="auth-card-heading">
+              <div className="auth-card-icon" aria-hidden="true">
+                <AppIcon name="shield" />
+              </div>
+              <span className="secure-session-label">
+                <AppIcon name="check" /> Secure account access
+              </span>
             </div>
-          ) : (
-            <button className="text-button" type="button" onClick={() => setMode('signin')}>
-              Back to sign in
-            </button>
-          )}
+            <p className="eyebrow">
+              {mode === 'signup'
+                ? 'Create your account'
+                : mode === 'forgot' || mode === 'reset'
+                  ? 'Account recovery'
+                  : 'Welcome back'}
+            </p>
+            <h2 id="auth-title">
+              {mode === 'signup'
+                ? 'Start with AccessPulse'
+                : mode === 'forgot'
+                  ? 'Forgot password'
+                  : mode === 'reset'
+                    ? 'Choose a new password'
+                    : 'Sign in to your workspace'}
+            </h2>
+            {accountMessage ? (
+              <p className="notice" role="status">
+                {accountMessage}
+              </p>
+            ) : null}
+            {error ? (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <form onSubmit={(event) => void submitAuthentication(event)}>
+              {mode === 'signup' ? (
+                <label>
+                  Name
+                  <input name="displayName" autoComplete="name" required maxLength={80} />
+                </label>
+              ) : null}
+              {mode !== 'reset' ? (
+                <label>
+                  Email
+                  <input name="email" type="email" autoComplete="email" required maxLength={254} />
+                </label>
+              ) : null}
+              {mode !== 'forgot' ? (
+                <label>
+                  {mode === 'reset' ? 'New password' : 'Password'}
+                  <input
+                    name="password"
+                    type="password"
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                    required
+                    minLength={12}
+                    maxLength={128}
+                  />
+                </label>
+              ) : null}
+              {mode === 'reset' ? (
+                <label>
+                  Confirm new password
+                  <input
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={12}
+                    maxLength={128}
+                  />
+                </label>
+              ) : null}
+              <button type="submit" disabled={authSubmitting} aria-busy={authSubmitting}>
+                {authSubmitting
+                  ? 'Please wait…'
+                  : mode === 'signup'
+                    ? 'Create account'
+                    : mode === 'forgot'
+                      ? 'Send reset instructions'
+                      : mode === 'reset'
+                        ? 'Reset password'
+                        : 'Sign in'}
+              </button>
+            </form>
+            {mode === 'signin' ? (
+              <div className="auth-secondary-actions">
+                <button className="text-button" type="button" onClick={() => setMode('forgot')}>
+                  Forgot password?
+                </button>
+                <button className="text-button" type="button" onClick={() => setMode('signup')}>
+                  New to AccessPulse? Create an account
+                </button>
+              </div>
+            ) : (
+              <button className="text-button" type="button" onClick={() => setMode('signin')}>
+                Back to sign in
+              </button>
+            )}
+          </section>
+        </section>
+        <section className="auth-proof-strip" aria-label="AccessPulse product principles">
+          <div>
+            <AppIcon name="scans" />
+            <span>
+              <strong>Bounded automation</strong>
+              <small>Public same-origin monitoring</small>
+            </span>
+          </div>
+          <div>
+            <AppIcon name="evidence" />
+            <span>
+              <strong>Private evidence</strong>
+              <small>Reproducible and time-bound</small>
+            </span>
+          </div>
+          <div>
+            <AppIcon name="review" />
+            <span>
+              <strong>Knowledgeable review</strong>
+              <small>Human judgment remains required</small>
+            </span>
+          </div>
+          <div>
+            <AppIcon name="shield" />
+            <span>
+              <strong>Tenant-safe by design</strong>
+              <small>Security at every product boundary</small>
+            </span>
+          </div>
         </section>
       </main>
     );
@@ -1924,6 +2139,53 @@ export function AccessPulseApp() {
                     Add or monitor a Site
                   </a>
                 </div>
+                <section
+                  className="workspace-command-center"
+                  aria-label="Workspace monitoring pulse"
+                >
+                  <div className="command-center-copy">
+                    <p className="eyebrow">Monitoring command center</p>
+                    <h2>Accessibility signals across your public websites</h2>
+                    <p>
+                      Follow verified Sites, bounded scans, regressions, retained evidence, and
+                      human-review work without turning automation into a compliance claim.
+                    </p>
+                    <div className="command-center-status">
+                      <StatusBadge value={dashboard.sites.unverified ? 'attention' : 'verified'} />
+                      <span>
+                        {dashboard.sites.unverified
+                          ? `${dashboard.sites.unverified} Site${dashboard.sites.unverified === 1 ? '' : 's'} awaiting verification`
+                          : 'All active Sites are verified'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="workspace-pulse" aria-hidden="true">
+                    <svg viewBox="0 0 520 260" role="presentation">
+                      <path d="M54 137C116 39 221 35 276 126s139 86 190 0" />
+                      <path d="M41 179C116 228 194 201 235 155s121-89 238-39" />
+                    </svg>
+                    <span className="pulse-center">
+                      <AppIcon name="shield" />
+                      <small>AccessPulse</small>
+                    </span>
+                    <span className="pulse-stat pulse-stat-sites">
+                      <strong>{dashboard.sites.verified}</strong>
+                      <small>Verified Sites</small>
+                    </span>
+                    <span className="pulse-stat pulse-stat-scans">
+                      <strong>{dashboard.scans.active}</strong>
+                      <small>Active scans</small>
+                    </span>
+                    <span className="pulse-stat pulse-stat-regressions">
+                      <strong>{dashboard.issues.regressed}</strong>
+                      <small>Regressions</small>
+                    </span>
+                    <span className="pulse-stat pulse-stat-evidence">
+                      <AppIcon name="evidence" />
+                      <small>Private evidence</small>
+                    </span>
+                  </div>
+                </section>
                 <div className="metric-grid" aria-label="Organization summary">
                   <article>
                     <strong>{dashboard.sites.active}</strong>
