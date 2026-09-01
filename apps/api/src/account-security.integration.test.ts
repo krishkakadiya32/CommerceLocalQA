@@ -68,6 +68,11 @@ describe('post-M9 account security', () => {
     const blocked = await agent.get('/v1/organizations');
     expect(blocked.status).toBe(403);
     expect(blocked.body.code).toBe('EMAIL_VERIFICATION_REQUIRED');
+    const verificationEmail = memoryDeliverySender.emails.at(-1);
+    expect(verificationEmail?.subject).toBe('Verify your email for AccessPulse');
+    expect(verificationEmail?.text).toContain('Confirm this address to protect your account');
+    expect(verificationEmail?.text).toContain('secure, single-use link expires in 60 minutes');
+    expect(verificationEmail?.text).toContain('Keep humans in the loop.');
     const link = linkFromLatestEmail();
     const challenge = await database.client.authChallenge.findUniqueOrThrow({
       where: { id: link.searchParams.get('challenge')! },

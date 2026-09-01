@@ -106,6 +106,49 @@ interface ProblemDetails {
   detail?: string;
 }
 
+class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+const SCAN_STATUS_COPY: Record<ScanPayload['status'], string> = {
+  queued: 'Queued',
+  running: 'Running',
+  completed: 'Completed',
+  partial: 'Partial coverage',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+
+const SCAN_FAILURE_COPY: Record<string, string> = {
+  TOTAL_RUNTIME_EXCEEDED: 'The scan reached its total runtime limit.',
+  SCAN_RUNTIME_EXCEEDED: 'The scan reached its total runtime limit.',
+  PAGE_LIMIT_EXCEEDED: 'The scan reached the page limit before every discovered page was checked.',
+  DISCOVERY_LIMIT_EXCEEDED: 'The page discovery limit was reached.',
+  PAGE_FAILURE: 'One or more pages could not be checked.',
+  PAGE_NAVIGATION_TIMEOUT: 'A page took too long to respond.',
+  PAGE_REQUEST_LIMIT_EXCEEDED: 'A page exceeded the safe request limit.',
+  PAGE_RESPONSE_BYTES_EXCEEDED: 'A page exceeded the safe transfer limit.',
+  PAGE_REDIRECT_LIMIT_EXCEEDED: 'A page exceeded the safe redirect limit.',
+  UNSAFE_BROWSER_NAVIGATION: 'A navigation was blocked by the network safety policy.',
+  INVALID_PAGE_CONTENT_TYPE: 'The destination did not return a supported web page.',
+  BROWSER_FAILURE: 'The browser could not complete this scan.',
+  AXE_EXECUTION_FAILED: 'Automated accessibility analysis could not complete on a page.',
+  NETWORK_DNS_LOOKUP_FAILED: 'The public website address could not be resolved.',
+};
+
+function scanFailureCopy(code: string | null): string | null {
+  if (!code) return null;
+  return (
+    SCAN_FAILURE_COPY[code] ??
+    'The scan could not complete safely. Try again or contact support with the scan time.'
+  );
+}
+
 interface VerificationSummary {
   id: string;
   status: 'pending' | 'verified' | 'failed' | 'expired';
@@ -577,14 +620,22 @@ function safeHttpUrl(value: string | undefined): string | null {
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body) headers.set('Content-Type', 'application/json');
-  const response = await fetch(`${API_URL}${path}`, {
-    ...init,
-    credentials: 'include',
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      credentials: 'include',
+      headers,
+    });
+  } catch {
+    throw new Error('AccessPulse is temporarily unavailable. Check your connection and try again.');
+  }
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({}))) as ProblemDetails;
-    throw new Error(problem.detail ?? 'The request could not be completed.');
+    throw new ApiRequestError(
+      problem.detail ?? 'The request could not be completed.',
+      response.status,
+    );
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -638,6 +689,8 @@ export function AccessPulseApp() {
   const [copyConfirmed, setCopyConfirmed] = useState(false);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const authSubmittingRef = useRef(false);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const pendingActionsRef = useRef(new Set<string>());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeRole = session?.organizations.find(
@@ -654,6 +707,25 @@ export function AccessPulseApp() {
     : [];
   const evidencePages =
     latestScanDetail?.pages?.filter((page) => (page.artifacts?.length ?? 0) > 0) ?? [];
+
+  function beginAction(action: string): boolean {
+    if (pendingActionsRef.current.has(action)) return false;
+    pendingActionsRef.current.add(action);
+    setPendingAction(action);
+    return true;
+  }
+
+  function finishAction(action: string): void {
+    pendingActionsRef.current.delete(action);
+    setPendingAction((current) => (current === action ? null : current));
+  }
+
+  function showWorkspaceSection(sectionId: 'organization' | 'billing'): void {
+    setAccountView('workspace');
+    window.requestAnimationFrame(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 
   const loadWorkspace = useCallback(async (payload: SessionPayload) => {
     setSession(payload);
@@ -676,7 +748,7 @@ export function AccessPulseApp() {
     const [nextDashboard, sites, nextBilling] = await Promise.all([
       apiRequest<DashboardPayload>('/v1/dashboard'),
       apiRequest<SitePayload[]>('/v1/sites'),
-      apiRequest<BillingPayload>('/v1/billing'),
+      apiRequest<BillingPayload>('/v1/billing').catch(() => null),
     ]);
     setDashboard(nextDashboard);
     setBilling(nextBilling);
@@ -695,15 +767,33 @@ export function AccessPulseApp() {
       const challengeId = parameters.get('challenge');
       const token = parameters.get('token');
       const action = parameters.get('action');
+      const checkout = parameters.get('checkout');
       if (challengeId && token && action === 'verify-email')
         setVerificationLink({ challengeId, token });
       if (challengeId && token && action === 'reset-password') {
         setResetLink({ challengeId, token });
         setMode('reset');
       }
+      if (checkout === 'success') {
+        setAccountMessage(
+          'Checkout is complete. Your plan will update after AccessPulse receives verified billing confirmation.',
+        );
+      } else if (checkout === 'cancelled') {
+        setAccountMessage('Checkout was cancelled. Your current plan and data are unchanged.');
+      }
     }
     void refreshSession()
-      .catch(() => setSession(null))
+      .catch((caught) => {
+        if (caught instanceof ApiRequestError && caught.status === 401) {
+          setSession(null);
+          return;
+        }
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : 'Your workspace could not be loaded. Please try again.',
+        );
+      })
       .finally(() => setLoading(false));
   }, [refreshSession]);
 
@@ -880,7 +970,7 @@ export function AccessPulseApp() {
   }
 
   async function verifyEmailLink(): Promise<void> {
-    if (!verificationLink) return;
+    if (!verificationLink || !beginAction('verify-email')) return;
     setError(null);
     try {
       await apiRequest('/v1/auth/email/verify', {
@@ -895,10 +985,13 @@ export function AccessPulseApp() {
       setError(
         caught instanceof Error ? caught.message : 'Verification link expired or already used.',
       );
+    } finally {
+      finishAction('verify-email');
     }
   }
 
   async function resendVerification(): Promise<void> {
+    if (!beginAction('resend-email')) return;
     setError(null);
     try {
       await apiRequest('/v1/auth/email/resend', { method: 'POST', body: JSON.stringify({}) });
@@ -907,11 +1000,14 @@ export function AccessPulseApp() {
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Verification email could not be sent.');
+    } finally {
+      finishAction('resend-email');
     }
   }
 
   async function submitEmailChange(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!beginAction('change-email')) return;
     const form = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -927,11 +1023,14 @@ export function AccessPulseApp() {
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Email change could not be started.');
+    } finally {
+      finishAction('change-email');
     }
   }
 
   async function submitPhone(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!beginAction('send-phone-code')) return;
     const form = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -948,12 +1047,14 @@ export function AccessPulseApp() {
       setError(
         caught instanceof Error ? caught.message : 'Mobile verification could not be started.',
       );
+    } finally {
+      finishAction('send-phone-code');
     }
   }
 
   async function submitPhoneCode(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!phoneChallengeId) return;
+    if (!phoneChallengeId || !beginAction('verify-phone')) return;
     const form = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -968,11 +1069,14 @@ export function AccessPulseApp() {
       setError(
         caught instanceof Error ? caught.message : 'The verification code is invalid or expired.',
       );
+    } finally {
+      finishAction('verify-phone');
     }
   }
 
   async function submitPasswordChange(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!beginAction('change-password')) return;
     const form = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -988,11 +1092,14 @@ export function AccessPulseApp() {
       await loadAccount();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Password could not be changed.');
+    } finally {
+      finishAction('change-password');
     }
   }
 
   async function submitProfile(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!beginAction('save-profile')) return;
     const form = new FormData(event.currentTarget);
     setError(null);
     try {
@@ -1004,10 +1111,13 @@ export function AccessPulseApp() {
       await Promise.all([loadAccount(), refreshSession()]);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Profile could not be updated.');
+    } finally {
+      finishAction('save-profile');
     }
   }
 
   async function revokeOtherSessions(): Promise<void> {
+    if (!beginAction('revoke-sessions')) return;
     setError(null);
     try {
       await apiRequest('/v1/profile/sessions/revoke-others', {
@@ -1020,6 +1130,8 @@ export function AccessPulseApp() {
       setError(
         caught instanceof Error ? caught.message : 'Other sessions could not be signed out.',
       );
+    } finally {
+      finishAction('revoke-sessions');
     }
   }
 
@@ -1105,7 +1217,8 @@ export function AccessPulseApp() {
     manualCheckId: string,
   ): Promise<void> {
     event.preventDefault();
-    if (!selectedSite) return;
+    const action = `manual-check:${manualCheckId}`;
+    if (!selectedSite || !beginAction(action)) return;
     setError(null);
     const form = new FormData(event.currentTarget);
     try {
@@ -1119,6 +1232,8 @@ export function AccessPulseApp() {
       await refreshSiteDashboard(selectedSite.id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Manual review update failed.');
+    } finally {
+      finishAction(action);
     }
   }
 
@@ -1144,6 +1259,7 @@ export function AccessPulseApp() {
   }
 
   async function switchOrganization(organizationId: string): Promise<void> {
+    if (!beginAction('switch-organization')) return;
     setError(null);
     try {
       await apiRequest('/v1/auth/active-organization', {
@@ -1156,6 +1272,8 @@ export function AccessPulseApp() {
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Workspace switching failed.');
+    } finally {
+      finishAction('switch-organization');
     }
   }
 
@@ -1170,6 +1288,7 @@ export function AccessPulseApp() {
   }
 
   async function startCheckout(plan: 'starter' | 'growth' | 'agency'): Promise<void> {
+    if (!beginAction('billing-checkout')) return;
     setError(null);
     try {
       const response = await apiRequest<{ checkoutUrl: string }>('/v1/billing/checkout', {
@@ -1181,10 +1300,12 @@ export function AccessPulseApp() {
       window.location.assign(url);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Checkout could not be started.');
+      finishAction('billing-checkout');
     }
   }
 
   async function openBillingPortal(): Promise<void> {
+    if (!beginAction('billing-portal')) return;
     setError(null);
     try {
       const response = await apiRequest<{ portalUrl: string }>('/v1/billing/portal', {
@@ -1196,6 +1317,7 @@ export function AccessPulseApp() {
       window.location.assign(url);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Billing portal could not be opened.');
+      finishAction('billing-portal');
     }
   }
 
@@ -1227,6 +1349,7 @@ export function AccessPulseApp() {
 
   async function createSite(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!beginAction('create-site')) return;
     setError(null);
     const element = event.currentTarget;
     const form = new FormData(element);
@@ -1243,12 +1366,14 @@ export function AccessPulseApp() {
       setSelectedSite(site);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Site creation failed.');
+    } finally {
+      finishAction('create-site');
     }
   }
 
   async function updateSite(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!selectedSite) return;
+    if (!selectedSite || !beginAction('update-site')) return;
     setError(null);
     const form = new FormData(event.currentTarget);
     try {
@@ -1261,11 +1386,13 @@ export function AccessPulseApp() {
       setSelectedSite(site);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Site update failed.');
+    } finally {
+      finishAction('update-site');
     }
   }
 
   async function requestVerification(): Promise<void> {
-    if (!selectedSite) return;
+    if (!selectedSite || !beginAction('request-verification')) return;
     setError(null);
     setVerificationMessage(null);
     try {
@@ -1278,11 +1405,13 @@ export function AccessPulseApp() {
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Challenge creation failed.');
+    } finally {
+      finishAction('request-verification');
     }
   }
 
   async function checkVerification(): Promise<void> {
-    if (!selectedSite) return;
+    if (!selectedSite || !beginAction('check-verification')) return;
     setError(null);
     setVerificationMessage(null);
     try {
@@ -1292,6 +1421,8 @@ export function AccessPulseApp() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Verification check failed.');
       await refreshSession().catch(() => undefined);
+    } finally {
+      finishAction('check-verification');
     }
   }
 
@@ -1626,16 +1757,23 @@ export function AccessPulseApp() {
             </p>
           ) : null}
           {verificationLink ? (
-            <button type="button" onClick={() => void verifyEmailLink()}>
-              Verify email
+            <button
+              type="button"
+              disabled={pendingAction === 'verify-email'}
+              aria-busy={pendingAction === 'verify-email'}
+              onClick={() => void verifyEmailLink()}
+            >
+              {pendingAction === 'verify-email' ? 'Verifying…' : 'Verify email'}
             </button>
           ) : null}
           <button
             type="button"
             className="secondary-button"
+            disabled={pendingAction === 'resend-email'}
+            aria-busy={pendingAction === 'resend-email'}
             onClick={() => void resendVerification()}
           >
-            Resend verification email
+            {pendingAction === 'resend-email' ? 'Sending…' : 'Resend verification email'}
           </button>
           <details>
             <summary>Change email</summary>
@@ -1654,7 +1792,9 @@ export function AccessPulseApp() {
                   minLength={12}
                 />
               </label>
-              <button type="submit">Send confirmation to new email</button>
+              <button type="submit" disabled={pendingAction === 'change-email'}>
+                {pendingAction === 'change-email' ? 'Sending…' : 'Send confirmation to new email'}
+              </button>
             </form>
           </details>
           <button type="button" className="text-button" onClick={() => void signOut()}>
@@ -1696,10 +1836,10 @@ export function AccessPulseApp() {
               <button type="button" onClick={() => setAccountView('security')}>
                 Security
               </button>
-              <button type="button" onClick={() => setAccountView('workspace')}>
+              <button type="button" onClick={() => showWorkspaceSection('organization')}>
                 Organization
               </button>
-              <button type="button" onClick={() => setAccountView('workspace')}>
+              <button type="button" onClick={() => showWorkspaceSection('billing')}>
                 Billing
               </button>
               <button type="button" onClick={() => void signOut()}>
@@ -1770,7 +1910,9 @@ export function AccessPulseApp() {
                       maxLength={80}
                     />
                   </label>
-                  <button type="submit">Save profile</button>
+                  <button type="submit" disabled={pendingAction === 'save-profile'}>
+                    {pendingAction === 'save-profile' ? 'Saving…' : 'Save profile'}
+                  </button>
                 </form>
                 <p>
                   Account created{' '}
@@ -1808,7 +1950,9 @@ export function AccessPulseApp() {
                       minLength={12}
                     />
                   </label>
-                  <button type="submit">Verify a new email</button>
+                  <button type="submit" disabled={pendingAction === 'change-email'}>
+                    {pendingAction === 'change-email' ? 'Sending…' : 'Verify a new email'}
+                  </button>
                 </form>
               </section>
               <section className="card settings-card">
@@ -1848,7 +1992,9 @@ export function AccessPulseApp() {
                       minLength={12}
                     />
                   </label>
-                  <button type="submit">Send verification code</button>
+                  <button type="submit" disabled={pendingAction === 'send-phone-code'}>
+                    {pendingAction === 'send-phone-code' ? 'Sending…' : 'Send verification code'}
+                  </button>
                 </form>
                 {phoneChallengeId ? (
                   <form onSubmit={(event) => void submitPhoneCode(event)}>
@@ -1862,7 +2008,9 @@ export function AccessPulseApp() {
                         required
                       />
                     </label>
-                    <button type="submit">Verify mobile number</button>
+                    <button type="submit" disabled={pendingAction === 'verify-phone'}>
+                      {pendingAction === 'verify-phone' ? 'Verifying…' : 'Verify mobile number'}
+                    </button>
                   </form>
                 ) : null}
               </section>
@@ -1912,7 +2060,9 @@ export function AccessPulseApp() {
                       maxLength={128}
                     />
                   </label>
-                  <button type="submit">Change password</button>
+                  <button type="submit" disabled={pendingAction === 'change-password'}>
+                    {pendingAction === 'change-password' ? 'Updating…' : 'Change password'}
+                  </button>
                 </form>
               </section>
               <section className="card settings-card">
@@ -1935,8 +2085,12 @@ export function AccessPulseApp() {
                     </li>
                   ))}
                 </ul>
+                {accountSessions.filter((item) => !item.current).length === 0 ? (
+                  <p className="muted-copy">No other active sessions were found.</p>
+                ) : null}
                 <button
                   type="button"
+                  disabled={accountSessions.every((item) => item.current)}
                   onClick={() =>
                     setConfirmationIntent({
                       kind: 'revoke-sessions',
@@ -1953,10 +2107,10 @@ export function AccessPulseApp() {
                 </button>
               </section>
               <section className="card">
-                <h2>Two-factor authentication</h2>
+                <h2>Mobile verification</h2>
                 <p>
-                  Additional authenticator-based protection is planned. Mobile verification is not
-                  currently used as a sign-in factor.
+                  A verified mobile number supports identity workflows. It is not currently used as
+                  a second sign-in factor.
                 </p>
               </section>
             </>
@@ -2029,6 +2183,7 @@ export function AccessPulseApp() {
               id="organization-selector"
               aria-label="Current organization"
               value={session.activeOrganizationId ?? ''}
+              disabled={pendingAction === 'switch-organization'}
               onChange={(event) => void switchOrganization(event.target.value)}
             >
               <option value="" disabled>
@@ -2255,9 +2410,12 @@ export function AccessPulseApp() {
                         <button
                           type="button"
                           className="secondary-button"
+                          disabled={pendingAction === 'billing-portal'}
                           onClick={() => void openBillingPortal()}
                         >
-                          Manage billing in Stripe
+                          {pendingAction === 'billing-portal'
+                            ? 'Opening billing…'
+                            : 'Manage billing in Stripe'}
                         </button>
                       ) : null}
                     </div>
@@ -2314,7 +2472,11 @@ export function AccessPulseApp() {
                           <button
                             type="button"
                             className="secondary-button"
-                            disabled={!canManageWorkspace || billing.plan === plan.key}
+                            disabled={
+                              !canManageWorkspace ||
+                              billing.plan === plan.key ||
+                              pendingAction === 'billing-checkout'
+                            }
                             onClick={() => void startCheckout(plan.key)}
                           >
                             {billing.plan === plan.key
@@ -2330,7 +2492,20 @@ export function AccessPulseApp() {
                       findings, or evidence.
                     </p>
                   </section>
-                ) : null}
+                ) : (
+                  <section className="sites-panel billing-panel" id="billing">
+                    <div className="empty-state compact-empty">
+                      <span className="empty-state-icon" aria-hidden="true">
+                        <AppIcon name="billing" />
+                      </span>
+                      <strong>Billing information is temporarily unavailable</strong>
+                      <p>
+                        Your workspace data remains available. Refresh the page before changing
+                        plans or opening billing management.
+                      </p>
+                    </div>
+                  </section>
+                )}
                 {dashboard.scans.recentFailures || dashboard.scans.recentPartial ? (
                   <div className="coverage-warning" role="status">
                     <strong>Recent coverage needs attention</strong>
@@ -2348,7 +2523,7 @@ export function AccessPulseApp() {
                       {dashboard.recentScans.map((scan) => (
                         <li key={scan.id}>
                           <span>
-                            <strong>{scan.status}</strong>
+                            <strong>{SCAN_STATUS_COPY[scan.status]}</strong>
                             <small>{new Date(scan.createdAt).toLocaleString()}</small>
                           </span>
                           <small>
@@ -2359,14 +2534,25 @@ export function AccessPulseApp() {
                       ))}
                     </ul>
                   ) : (
-                    <p>No organization scan activity yet.</p>
+                    <div className="empty-state compact-empty">
+                      <span className="empty-state-icon" aria-hidden="true">
+                        <AppIcon name="scans" />
+                      </span>
+                      <strong>No scans have been requested yet</strong>
+                      <p>
+                        Add and verify a public website, then run a bounded scan to establish your
+                        first monitoring baseline.
+                      </p>
+                    </div>
                   )}
                 </section>
                 <section className="sites-panel" id="sites" aria-labelledby="sites-title">
                   <div>
                     <p className="eyebrow">Sites</p>
                     <h2 id="sites-title">
-                      {sites.length === 0 ? 'Add your first site' : `${sites.length} sites`}
+                      {sites.length === 0
+                        ? 'Add your first site'
+                        : `${sites.length} ${sites.length === 1 ? 'site' : 'sites'}`}
                     </h2>
                     {canManageWorkspace ? (
                       <form className="site-form" onSubmit={(event) => void createSite(event)}>
@@ -2390,7 +2576,9 @@ export function AccessPulseApp() {
                             placeholder="https://example.com"
                           />
                         </label>
-                        <button type="submit">Add site</button>
+                        <button type="submit" disabled={pendingAction === 'create-site'}>
+                          {pendingAction === 'create-site' ? 'Adding site…' : 'Add site'}
+                        </button>
                       </form>
                     ) : null}
                   </div>
@@ -2398,9 +2586,18 @@ export function AccessPulseApp() {
                     <div className="empty-state compact-empty">
                       <strong>No sites yet</strong>
                       <p>
-                        Add a public HTTP or HTTPS website. Private and local network destinations
-                        are rejected.
+                        Add a public website to establish ownership, create a monitoring baseline,
+                        and begin tracking fixes and regressions.
                       </p>
+                      <ol className="onboarding-journey" aria-label="Website monitoring workflow">
+                        <li>Add website</li>
+                        <li>Verify ownership</li>
+                        <li>Run a bounded scan</li>
+                        <li>Review findings</li>
+                        <li>Fix and rescan</li>
+                        <li>Track regressions</li>
+                        <li>Complete human review</li>
+                      </ol>
                     </div>
                   ) : (
                     <ul className="site-list" aria-label="Organization sites">
@@ -2440,7 +2637,9 @@ export function AccessPulseApp() {
                       <div>
                         <p className="eyebrow">Site workspace</p>
                         <h2 id="site-detail-title">{selectedSite.name}</h2>
-                        <a href={selectedSite.origin}>{selectedSite.origin}</a>
+                        <a href={selectedSite.origin} target="_blank" rel="noreferrer">
+                          {selectedSite.origin}
+                        </a>
                       </div>
                       <StatusBadge
                         value={selectedSite.status === 'active' ? 'verified' : selectedSite.status}
@@ -2459,12 +2658,18 @@ export function AccessPulseApp() {
                       <div>
                         <dt>Canonical origin</dt>
                         <dd>
-                          <a href={selectedSite.origin}>{selectedSite.origin}</a>
+                          <a href={selectedSite.origin} target="_blank" rel="noreferrer">
+                            {selectedSite.origin}
+                          </a>
                         </dd>
                       </div>
                       <div>
                         <dt>Verification</dt>
-                        <dd>{selectedSite.status.replace('_', ' ')}</dd>
+                        <dd>
+                          {selectedSite.status === 'active'
+                            ? 'Verified'
+                            : selectedSite.status.replaceAll('_', ' ')}
+                        </dd>
                       </div>
                       <div>
                         <dt>Verification expires</dt>
@@ -2519,8 +2724,12 @@ export function AccessPulseApp() {
                             maxLength={100}
                           />
                         </label>
-                        <button type="submit" className="secondary-button">
-                          Save name
+                        <button
+                          type="submit"
+                          className="secondary-button"
+                          disabled={pendingAction === 'update-site'}
+                        >
+                          {pendingAction === 'update-site' ? 'Saving…' : 'Save name'}
                         </button>
                       </form>
                     ) : null}
@@ -2554,15 +2763,24 @@ export function AccessPulseApp() {
                           </li>
                         </ol>
                         <div className="button-row">
-                          <button type="button" onClick={() => void requestVerification()}>
-                            Request verification
+                          <button
+                            type="button"
+                            disabled={pendingAction === 'request-verification'}
+                            onClick={() => void requestVerification()}
+                          >
+                            {pendingAction === 'request-verification'
+                              ? 'Creating challenge…'
+                              : 'Request verification'}
                           </button>
                           <button
                             type="button"
                             className="secondary-button"
+                            disabled={pendingAction === 'check-verification'}
                             onClick={() => void checkVerification()}
                           >
-                            Check verification
+                            {pendingAction === 'check-verification'
+                              ? 'Checking…'
+                              : 'Check verification'}
                           </button>
                         </div>
                         {challenge ? (
@@ -2632,11 +2850,15 @@ export function AccessPulseApp() {
                             <li key={scan.id}>
                               <span>
                                 <strong className={`status status-${scan.status}`}>
-                                  {scan.status}
+                                  {SCAN_STATUS_COPY[scan.status]}
                                 </strong>
                                 <small>{new Date(scan.createdAt).toLocaleString()}</small>
                               </span>
-                              {scan.errorCode ? <code>{scan.errorCode}</code> : null}
+                              {scanFailureCopy(scan.errorCode) ? (
+                                <span className="scan-failure-copy">
+                                  {scanFailureCopy(scan.errorCode)}
+                                </span>
+                              ) : null}
                               <small>
                                 {scan.pagesCompleted}/{scan.pagesDiscovered} pages completed ·{' '}
                                 {scan._count.occurrences} automated issue occurrence
@@ -2647,7 +2869,11 @@ export function AccessPulseApp() {
                                 {scan.newIssues} new · {scan.fixedIssues} fixed ·{' '}
                                 {scan.regressedIssues} regressed
                               </small>
-                              {scan.partialReason ? <code>{scan.partialReason}</code> : null}
+                              {scanFailureCopy(scan.partialReason) ? (
+                                <span className="scan-failure-copy">
+                                  {scanFailureCopy(scan.partialReason)}
+                                </span>
+                              ) : null}
                               <button
                                 type="button"
                                 className="secondary-button"
@@ -2707,7 +2933,7 @@ export function AccessPulseApp() {
                           <h4 id="scan-detail-title">Selected scan detail</h4>
                           <p>
                             <span className={`status status-${latestScanDetail.status}`}>
-                              {latestScanDetail.status}
+                              {SCAN_STATUS_COPY[latestScanDetail.status]}
                             </span>{' '}
                             {latestScanDetail.pagesCompleted}/{latestScanDetail.pagesDiscovered}{' '}
                             pages completed; {latestScanDetail.pagesFailed} failed. Coverage is{' '}
@@ -2715,7 +2941,9 @@ export function AccessPulseApp() {
                           </p>
                           {latestScanDetail.partialReason || latestScanDetail.errorCode ? (
                             <p className="coverage-warning">
-                              {latestScanDetail.partialReason ?? latestScanDetail.errorCode}
+                              {scanFailureCopy(
+                                latestScanDetail.partialReason ?? latestScanDetail.errorCode,
+                              )}
                             </p>
                           ) : null}
                           <ul className="page-list">
@@ -2779,6 +3007,7 @@ export function AccessPulseApp() {
                                   <strong>{page.normalizedRoute}</strong>
                                   <small>
                                     {Math.max(1, Math.round(artifact.byteSize / 1024))} KiB ·
+                                    captured {new Date(artifact.createdAt).toLocaleString()} ·
                                     retained until{' '}
                                     {new Date(artifact.retentionUntil).toLocaleDateString()}
                                   </small>
@@ -3037,6 +3266,24 @@ export function AccessPulseApp() {
                               <dt>Last seen</dt>
                               <dd>{new Date(selectedIssue.lastSeenAt).toLocaleString()}</dd>
                             </div>
+                            {selectedIssue.fixedAt ? (
+                              <div>
+                                <dt>Fixed</dt>
+                                <dd>{new Date(selectedIssue.fixedAt).toLocaleString()}</dd>
+                              </div>
+                            ) : null}
+                            {selectedIssue.regressedAt ? (
+                              <div>
+                                <dt>Regressed</dt>
+                                <dd>{new Date(selectedIssue.regressedAt).toLocaleString()}</dd>
+                              </div>
+                            ) : null}
+                            {selectedIssue.ignoredAt ? (
+                              <div>
+                                <dt>Ignored</dt>
+                                <dd>{new Date(selectedIssue.ignoredAt).toLocaleString()}</dd>
+                              </div>
+                            ) : null}
                           </dl>
                           <p>{selectedIssue.description}</p>
                           {safeHttpUrl(selectedIssue.helpUrl) ? (
@@ -3175,7 +3422,14 @@ export function AccessPulseApp() {
                                             defaultValue={check.notes ?? ''}
                                           />
                                         </label>
-                                        <button type="submit">Save manual review</button>
+                                        <button
+                                          type="submit"
+                                          disabled={pendingAction === `manual-check:${check.id}`}
+                                        >
+                                          {pendingAction === `manual-check:${check.id}`
+                                            ? 'Saving…'
+                                            : 'Save manual review'}
+                                        </button>
                                         {check.reviewedAt ? (
                                           <small>
                                             Reviewed {new Date(check.reviewedAt).toLocaleString()}{' '}

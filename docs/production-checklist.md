@@ -21,6 +21,8 @@ This checklist distinguishes repository evidence from external launch work. Repo
 - DNS provider and TLS certificate/proxy credentials.
 - Production email and SMS gateway accounts, secret-managed API credentials, verified sending domain/address, approved SMS sender identity, and real delivery acceptance tests.
 - Confirm `MESSAGE_DELIVERY_MODE=http`; production configuration validation rejects memory delivery.
+- Set `WEB_ORIGIN=https://accesspulse.online` so one-time account links use the public application origin; configure `API_PUBLIC_ORIGIN` and the web build-time `NEXT_PUBLIC_API_URL` for the deployed API origin.
+- Verify the AccessPulse sending domain, From identity, bounce handling, and real verification/reset delivery with the configured email provider. SMS sender registration and real OTP delivery remain a separate external requirement.
 
 ## C. Requires cloud or network configuration
 

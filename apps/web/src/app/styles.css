@@ -1771,6 +1771,45 @@ code {
   margin: 0.4rem auto 0;
   max-width: 590px;
 }
+.onboarding-journey {
+  counter-reset: onboarding-step;
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 1.25rem 0 0;
+  max-width: 780px;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+}
+.onboarding-journey li {
+  align-items: center;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--text-secondary);
+  counter-increment: onboarding-step;
+  display: flex;
+  font-size: 0.74rem;
+  font-weight: 750;
+  gap: 0.5rem;
+  min-height: 52px;
+  padding: 0.65rem;
+}
+.onboarding-journey li::before {
+  align-items: center;
+  background: var(--brand-soft);
+  border-radius: 50%;
+  color: var(--brand-strong);
+  content: counter(onboarding-step);
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
 .site-list,
 .scan-history,
 .page-list,
@@ -2100,6 +2139,12 @@ dd {
 .scan-history li button {
   min-height: 36px;
   padding: 0.45rem 0.7rem;
+}
+.scan-failure-copy {
+  color: var(--critical);
+  flex: 1 1 100%;
+  font-size: 0.78rem;
+  font-weight: 650;
 }
 .pagination {
   align-items: center;
@@ -2656,6 +2701,9 @@ dd {
 }
 
 @media (max-width: 620px) {
+  .onboarding-journey {
+    grid-template-columns: 1fr;
+  }
   .auth-layout {
     grid-template-rows: 68px auto 900px auto;
   }
@@ -2864,6 +2912,9 @@ dd {
   .filter-form,
   .verification-steps {
     grid-template-columns: 1fr;
+  }
+  .onboarding-journey {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .inline-form {
     grid-template-columns: 1fr;

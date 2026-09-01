@@ -125,4 +125,19 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).not.toContain('WCAG compliant');
     expect(source).not.toContain('ADA compliant');
   });
+
+  it('provides professional recovery, onboarding, failure, and pending-action states', () => {
+    expect(source).toContain('AccessPulse is temporarily unavailable');
+    expect(source).toContain('Billing information is temporarily unavailable');
+    expect(source).toContain('Website monitoring workflow');
+    expect(source).toContain('Fix and rescan');
+    expect(source).toContain('Complete human review');
+    expect(source).toContain('scanFailureCopy');
+    expect(source).not.toContain('<code>{scan.errorCode}</code>');
+    expect(source).toContain('pendingActionsRef');
+    expect(source).toContain("pendingAction === 'request-verification'");
+    expect(source).toContain("pendingAction === 'billing-checkout'");
+    expect(source).toContain('No other active sessions were found.');
+    expect(source).not.toContain('Additional authenticator-based protection is planned');
+  });
 });

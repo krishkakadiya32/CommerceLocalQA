@@ -20,6 +20,32 @@ import { PasswordHasherService } from './password-hasher.service.js';
 
 type Purpose = 'email_verify' | 'email_change' | 'phone_verify' | 'phone_change' | 'password_reset';
 
+function accountEmailText(input: {
+  heading: string;
+  introduction: string;
+  action: string;
+  url: string;
+  expiresInMinutes: number;
+  unsolicitedRequestGuidance: string;
+}): string {
+  return [
+    'AccessPulse',
+    '',
+    input.heading,
+    '',
+    input.introduction,
+    '',
+    `${input.action}:`,
+    input.url,
+    '',
+    `This secure, single-use link expires in ${input.expiresInMinutes} minutes.`,
+    input.unsolicitedRequestGuidance,
+    '',
+    'Track issues. Verify fixes. Keep humans in the loop.',
+    'AccessPulse automated testing finds only a subset of accessibility issues; knowledgeable human evaluation remains necessary.',
+  ].join('\n');
+}
+
 @Injectable()
 export class AccountSecurityService {
   constructor(
@@ -45,8 +71,17 @@ export class AccountSecurityService {
       url.searchParams.set('token', issued.secret);
       await this.emailSender.send({
         to: email,
-        subject: 'Verify your AccessPulse email',
-        text: `Verify your AccessPulse email within ${this.env.EMAIL_VERIFICATION_TTL_MINUTES} minutes: ${url.href}`,
+        subject: 'Verify your email for AccessPulse',
+        text: accountEmailText({
+          heading: 'Verify your email address',
+          introduction:
+            'Confirm this address to protect your account and begin using your AccessPulse workspace.',
+          action: 'Verify email',
+          url: url.href,
+          expiresInMinutes: this.env.EMAIL_VERIFICATION_TTL_MINUTES,
+          unsolicitedRequestGuidance:
+            'If you did not create an AccessPulse account, you can safely ignore this email.',
+        }),
       });
       await this.audit(userId, 'account.email_verification_requested', 'User', userId);
     } catch (error) {
@@ -144,8 +179,16 @@ export class AccountSecurityService {
       url.searchParams.set('token', issued.secret);
       await this.emailSender.send({
         to: input.email,
-        subject: 'Confirm your new AccessPulse email',
-        text: `Confirm the new address: ${url.href}`,
+        subject: 'Confirm your new email for AccessPulse',
+        text: accountEmailText({
+          heading: 'Confirm your new email address',
+          introduction: 'Your current email remains active until this new address is verified.',
+          action: 'Confirm new email',
+          url: url.href,
+          expiresInMinutes: this.env.EMAIL_VERIFICATION_TTL_MINUTES,
+          unsolicitedRequestGuidance:
+            'If you did not request this change, keep your current email and review your active sessions in AccessPulse Security.',
+        }),
       });
       await this.audit(auth.userId, 'account.email_change_requested', 'User', auth.userId);
     } catch (error) {
@@ -178,7 +221,7 @@ export class AccountSecurityService {
     try {
       await this.smsSender.send({
         to: input.phoneNumber,
-        text: `Your AccessPulse verification code is ${code}. It expires in ${this.env.PHONE_OTP_TTL_MINUTES} minutes.`,
+        text: `AccessPulse code: ${code}. Expires in ${this.env.PHONE_OTP_TTL_MINUTES} minutes. Do not share this code.`,
       });
       await this.audit(auth.userId, 'account.phone_otp_requested', 'User', auth.userId);
     } catch (error) {
@@ -267,7 +310,16 @@ export class AccountSecurityService {
       await this.emailSender.send({
         to: email,
         subject: 'Reset your AccessPulse password',
-        text: `Reset your password within ${this.env.PASSWORD_RESET_TTL_MINUTES} minutes: ${url.href}`,
+        text: accountEmailText({
+          heading: 'Reset your password',
+          introduction:
+            'Use the secure link below to choose a new password for your AccessPulse account.',
+          action: 'Reset password',
+          url: url.href,
+          expiresInMinutes: this.env.PASSWORD_RESET_TTL_MINUTES,
+          unsolicitedRequestGuidance:
+            'If you did not request a password reset, you can safely ignore this email. Your password will not change.',
+        }),
       });
       await this.audit(user.id, 'account.password_reset_requested', 'User', user.id);
     } catch {
