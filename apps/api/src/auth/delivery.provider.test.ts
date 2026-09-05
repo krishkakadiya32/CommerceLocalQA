@@ -41,6 +41,31 @@ describe('message delivery mode', () => {
     expect(createSmsSender(environment)).toBeInstanceOf(HttpSmsSender);
   });
 
+  it('keeps email delivery available when SMS is not configured', async () => {
+    const environment = appEnvironmentSchema.parse({
+      NODE_ENV: 'development',
+      DATABASE_URL: 'postgresql://example.test/accesspulse',
+      MESSAGE_DELIVERY_MODE: 'http',
+      EMAIL_DELIVERY_URL: 'https://email.example.test/send',
+      EMAIL_DELIVERY_TOKEN: 'email-provider-token',
+      EMAIL_FROM: 'verify@example.test',
+    });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createEmailSender(environment).send({
+      to: 'person@example.test',
+      subject: 'Verify account',
+      text: 'verification link',
+    });
+    await expect(
+      createSmsSender(environment).send({ to: '+919876543210', text: '123456' }),
+    ).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'MESSAGE_DELIVERY_UNAVAILABLE' },
+    });
+  });
+
   it('rejects incomplete or insecure HTTP delivery configuration', () => {
     const missing = appEnvironmentSchema.safeParse({
       NODE_ENV: 'development',

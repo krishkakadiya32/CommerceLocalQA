@@ -84,9 +84,6 @@ export const appEnvironmentSchema = z
         [environment.EMAIL_DELIVERY_URL.length === 0, 'EMAIL_DELIVERY_URL', 'is required'],
         [environment.EMAIL_DELIVERY_TOKEN.length === 0, 'EMAIL_DELIVERY_TOKEN', 'is required'],
         [environment.EMAIL_FROM.length === 0, 'EMAIL_FROM', 'is required'],
-        [environment.SMS_DELIVERY_URL.length === 0, 'SMS_DELIVERY_URL', 'is required'],
-        [environment.SMS_DELIVERY_TOKEN.length === 0, 'SMS_DELIVERY_TOKEN', 'is required'],
-        [environment.SMS_FROM.length === 0, 'SMS_FROM', 'is required'],
       ] as const) {
         if (invalid) context.addIssue({ code: 'custom', path: [path], message });
       }
@@ -134,11 +131,6 @@ export const appEnvironmentSchema = z
         'REDIS_URL',
         'must include authentication',
       ],
-      [environment.STRIPE_SECRET_KEY.length === 0, 'STRIPE_SECRET_KEY', 'is required'],
-      [environment.STRIPE_WEBHOOK_SECRET.length === 0, 'STRIPE_WEBHOOK_SECRET', 'is required'],
-      [environment.STRIPE_PRICE_STARTER.length === 0, 'STRIPE_PRICE_STARTER', 'is required'],
-      [environment.STRIPE_PRICE_GROWTH.length === 0, 'STRIPE_PRICE_GROWTH', 'is required'],
-      [environment.STRIPE_PRICE_AGENCY.length === 0, 'STRIPE_PRICE_AGENCY', 'is required'],
       [
         environment.AUTH_CHALLENGE_SECRET.length < 32,
         'AUTH_CHALLENGE_SECRET',
@@ -153,14 +145,17 @@ export const appEnvironmentSchema = z
     for (const [invalid, path, message] of insecureValues) {
       if (invalid) context.addIssue({ code: 'custom', path: [path], message });
     }
-    if (!/^sk_(test|live)_/.test(environment.STRIPE_SECRET_KEY)) {
+    if (environment.STRIPE_SECRET_KEY && !/^sk_(test|live)_/.test(environment.STRIPE_SECRET_KEY)) {
       context.addIssue({
         code: 'custom',
         path: ['STRIPE_SECRET_KEY'],
         message: 'has an invalid key mode',
       });
     }
-    if (!environment.STRIPE_WEBHOOK_SECRET.startsWith('whsec_')) {
+    if (
+      environment.STRIPE_WEBHOOK_SECRET &&
+      !environment.STRIPE_WEBHOOK_SECRET.startsWith('whsec_')
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['STRIPE_WEBHOOK_SECRET'],

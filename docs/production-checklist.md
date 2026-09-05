@@ -16,10 +16,10 @@ This checklist distinguishes repository evidence from external launch work. Repo
 ## B. Requires external credential or account
 
 - Production PostgreSQL, Redis, and private S3/R2 credentials in a secret manager.
-- Stripe live-mode Products/Prices, restricted secret key, webhook endpoint/signing secret, Customer Portal, and a tax configuration decision.
+- Stripe live-mode Products/Prices, restricted secret key, webhook endpoint/signing secret, Customer Portal, and a tax configuration decision. A free-only staging environment may omit Stripe configuration; paid checkout remains unavailable.
 - Error monitoring/log/metric sink credentials and tested alert delivery.
 - DNS provider and TLS certificate/proxy credentials.
-- Production email and SMS gateway accounts, secret-managed API credentials, verified sending domain/address, approved SMS sender identity, and real delivery acceptance tests.
+- Production email gateway account, secret-managed API credentials, verified sending domain/address, and real delivery acceptance tests. SMS may remain unavailable in staging; a public production launch still requires an approved SMS sender identity and acceptance test if phone verification is offered.
 - Confirm `MESSAGE_DELIVERY_MODE=http`; production configuration validation rejects memory delivery.
 - Set `WEB_ORIGIN=https://accesspulse.online` so one-time account links use the public application origin; configure `API_PUBLIC_ORIGIN` and the web build-time `NEXT_PUBLIC_API_URL` for the deployed API origin.
 - Verify the AccessPulse sending domain, From identity, bounce handling, and real verification/reset delivery with the configured email provider. SMS sender registration and real OTP delivery remain a separate external requirement.
