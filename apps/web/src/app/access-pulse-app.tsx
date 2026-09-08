@@ -2292,15 +2292,14 @@ export function AccessPulseApp() {
               <>
                 <div className="page-heading" id={route === 'overview' ? 'overview' : undefined}>
                   <div>
-                    <p className="eyebrow">Organization overview</p>
+                    <p className="eyebrow">Your accessibility workspace</p>
                     <h1 id="dashboard-title">{route === 'overview' ? dashboard.organization.name : route === 'manual-review' ? 'Manual Review' : route === 'organization' ? 'Organization / Team' : route.charAt(0).toUpperCase() + route.slice(1)}</h1>
                     <p>
-                      Monitor automated findings, regressions, evidence, and human review across
-                      your workspace.
+                      Keep every customer-facing page moving toward a better experience.
                     </p>
                   </div>
                   <a className="button-link" href="#sites">
-                    Add or monitor a Site
+                    {sites.length ? 'Manage websites' : 'Add your first website'}
                   </a>
                 </div>
                 <section
@@ -2350,6 +2349,26 @@ export function AccessPulseApp() {
                     </span>
                   </div>
                 </section>
+                {route === 'overview' && !sites.length ? (
+                  <section className="getting-started" aria-labelledby="getting-started-title">
+                    <div className="getting-started-heading">
+                      <div>
+                        <p className="eyebrow">A simple four-step start</p>
+                        <h2 id="getting-started-title">From website to clear next steps</h2>
+                      </div>
+                      <span className="getting-started-estimate">Usually takes a few minutes</span>
+                    </div>
+                    <ol className="guided-steps">
+                      <li className="guided-step guided-step-active">
+                        <span className="guided-step-number">1</span>
+                        <div><strong>Add your website</strong><span>Tell us which public website to monitor.</span><a href="#sites">Add website</a></div>
+                      </li>
+                      <li className="guided-step"><span className="guided-step-number">2</span><div><strong>Verify ownership</strong><span>Place one small meta tag on your homepage.</span></div></li>
+                      <li className="guided-step"><span className="guided-step-number">3</span><div><strong>Run a safe scan</strong><span>We check public, same-origin pages and capture evidence.</span></div></li>
+                      <li className="guided-step"><span className="guided-step-number">4</span><div><strong>Fix what matters</strong><span>Get plain-language guidance, then rescan to confirm.</span></div></li>
+                    </ol>
+                  </section>
+                ) : null}
                 <div className="metric-grid" aria-label="Organization summary">
                   <article>
                     <strong>{dashboard.sites.active}</strong>

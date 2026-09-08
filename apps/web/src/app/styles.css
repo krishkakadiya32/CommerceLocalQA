@@ -3482,3 +3482,78 @@ dd {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Customer-first workspace layer: the product explains itself before it exposes detail. */
+.getting-started {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  margin: 1.5rem 0;
+  padding: clamp(1.25rem, 3vw, 2rem);
+}
+.getting-started-heading {
+  align-items: start;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+.getting-started-heading h2 { margin: 0.15rem 0 0; }
+.getting-started-estimate {
+  background: var(--brand-soft);
+  border-radius: 999px;
+  color: var(--brand-strong);
+  font-size: 0.78rem;
+  font-weight: 750;
+  padding: 0.4rem 0.7rem;
+  white-space: nowrap;
+}
+.guided-steps {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(4, 1fr);
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+}
+.guided-step {
+  border-top: 2px solid var(--border);
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: auto 1fr;
+  padding: 1rem 0.75rem 0;
+}
+.guided-step-active { border-color: var(--brand); }
+.guided-step-number {
+  align-items: center;
+  background: var(--surface-muted);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  display: flex;
+  font-size: 0.82rem;
+  font-weight: 800;
+  height: 2rem;
+  justify-content: center;
+  width: 2rem;
+}
+.guided-step-active .guided-step-number { background: var(--brand); color: #fff; }
+.guided-step strong, .guided-step span, .guided-step a { display: block; }
+.guided-step strong { font-size: 0.95rem; }
+.guided-step div > span { color: var(--text-muted); font-size: 0.83rem; line-height: 1.45; margin-top: 0.25rem; }
+.guided-step a { font-size: 0.83rem; font-weight: 750; margin-top: 0.55rem; }
+.issue-card { align-items: start; }
+.issue-card > span { min-width: 0; }
+.issue-card .what-is-wrong, .issue-card .how-to-fix { color: var(--text-secondary); display: block; font-size: 0.88rem; margin-top: 0.45rem; }
+.issue-card .what-is-wrong strong, .issue-card .how-to-fix strong { color: var(--ink); }
+.technical-details { color: var(--text-muted); font-size: 0.8rem; margin-top: 0.75rem; }
+.technical-details summary { color: var(--brand); cursor: pointer; font-weight: 700; }
+.technical-details code { display: block; margin-top: 0.45rem; }
+
+@media (max-width: 900px) {
+  .guided-steps { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 620px) {
+  .getting-started-heading { display: block; }
+  .getting-started-estimate { display: inline-block; margin-top: 0.75rem; }
+  .guided-steps { grid-template-columns: 1fr; }
+}
