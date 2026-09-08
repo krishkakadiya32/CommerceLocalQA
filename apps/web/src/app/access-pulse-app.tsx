@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useHashRoute } from './use-hash-route';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -642,6 +643,7 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function AccessPulseApp() {
+  const { route, navigate } = useHashRoute();
   const [session, setSession] = useState<SessionPayload | null>(null);
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [billing, setBilling] = useState<BillingPayload | null>(null);
@@ -675,6 +677,10 @@ export function AccessPulseApp() {
   const [accountView, setAccountView] = useState<'workspace' | 'profile' | 'security' | 'billing'>(
     'workspace',
   );
+  useEffect(() => {
+    if (route === 'profile' || route === 'security') setAccountView(route);
+    else if (accountView !== 'workspace') setAccountView('workspace');
+  }, [accountView, route]);
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
   const [accountSessions, setAccountSessions] = useState<AccountSessionPayload[]>([]);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
@@ -722,9 +728,12 @@ export function AccessPulseApp() {
 
   function showWorkspaceSection(sectionId: 'organization' | 'billing'): void {
     setAccountView('workspace');
-    window.requestAnimationFrame(() => {
-      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    navigate(sectionId);
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        document.getElementById(sectionId)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      });
+    }
   }
 
   const loadWorkspace = useCallback(async (payload: SessionPayload) => {
@@ -1512,7 +1521,7 @@ export function AccessPulseApp() {
           <span className="loading-mark" aria-hidden="true">
             AP
           </span>
-          <strong>Preparing your workspace…</strong>
+          <h1>Preparing your workspace…</h1>
           <p>{PRODUCT_DISCLAIMER}</p>
         </div>
       </main>
@@ -1830,10 +1839,10 @@ export function AccessPulseApp() {
               <span>{session.user.displayName ?? session.user.email}</span>
             </summary>
             <nav aria-label="Account menu">
-              <button type="button" onClick={() => setAccountView('profile')}>
+              <button type="button" onClick={() => navigate('profile')}>
                 My Profile
               </button>
-              <button type="button" onClick={() => setAccountView('security')}>
+              <button type="button" onClick={() => navigate('security')}>
                 Security
               </button>
               <button type="button" onClick={() => showWorkspaceSection('organization')}>
@@ -1863,14 +1872,14 @@ export function AccessPulseApp() {
               <button
                 className={accountView === 'profile' ? 'active' : ''}
                 type="button"
-                onClick={() => setAccountView('profile')}
+                onClick={() => navigate('profile')}
               >
                 Profile
               </button>
               <button
                 className={accountView === 'security' ? 'active' : ''}
                 type="button"
-                onClick={() => setAccountView('security')}
+                onClick={() => navigate('security')}
               >
                 Security
               </button>
@@ -2144,35 +2153,35 @@ export function AccessPulseApp() {
             <span>AccessPulse</span>
           </a>
           <nav className="primary-nav" aria-label="Primary navigation">
-            <a href="#overview" aria-label="Overview">
+            <a href="#overview" aria-label="Overview" aria-current={route === 'overview' ? 'page' : undefined}>
               <AppIcon name="overview" />
               <span>Overview</span>
             </a>
-            <a href="#sites" aria-label="Sites">
+            <a href="#sites" aria-label="Sites" aria-current={route === 'sites' ? 'page' : undefined}>
               <AppIcon name="sites" />
               <span>Sites</span>
             </a>
-            <a href="#scans" aria-label="Scans">
+            <a href="#scans" aria-label="Scans" aria-current={route === 'scans' ? 'page' : undefined}>
               <AppIcon name="scans" />
               <span>Scans</span>
             </a>
-            <a href="#issues" aria-label="Issues">
+            <a href="#issues" aria-label="Issues" aria-current={route === 'issues' ? 'page' : undefined}>
               <AppIcon name="issues" />
               <span>Issues</span>
             </a>
-            <a href="#manual-review" aria-label="Manual Review">
+            <a href="#manual-review" aria-label="Manual Review" aria-current={route === 'manual-review' ? 'page' : undefined}>
               <AppIcon name="review" />
               <span>Manual Review</span>
             </a>
-            <a href="#evidence" aria-label="Evidence">
+            <a href="#evidence" aria-label="Evidence" aria-current={route === 'evidence' ? 'page' : undefined}>
               <AppIcon name="evidence" />
               <span>Evidence</span>
             </a>
-            <a href="#billing" aria-label="Billing">
+            <a href="#billing" aria-label="Billing" aria-current={route === 'billing' ? 'page' : undefined}>
               <AppIcon name="billing" />
               <span>Billing</span>
             </a>
-            <a href="#organization" aria-label="Organization / Team">
+            <a href="#organization" aria-label="Organization / Team" aria-current={route === 'organization' ? 'page' : undefined}>
               <AppIcon name="organization" />
               <span>Organization / Team</span>
             </a>
@@ -2234,10 +2243,10 @@ export function AccessPulseApp() {
               </span>
             </summary>
             <nav aria-label="Account menu">
-              <button type="button" onClick={() => setAccountView('profile')}>
+              <button type="button" onClick={() => navigate('profile')}>
                 My Profile
               </button>
-              <button type="button" onClick={() => setAccountView('security')}>
+              <button type="button" onClick={() => navigate('security')}>
                 Security
               </button>
               <a href="#organization">Organization</a>
@@ -2259,7 +2268,7 @@ export function AccessPulseApp() {
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => setAccountView('profile')}
+                onClick={() => navigate('profile')}
                 aria-label="Open My Profile"
               >
                 <span className="account-avatar" aria-hidden="true">
@@ -2281,10 +2290,10 @@ export function AccessPulseApp() {
             ) : null}
             {dashboard ? (
               <>
-                <div className="page-heading" id="overview">
+                <div className="page-heading" id={route === 'overview' ? 'overview' : undefined}>
                   <div>
                     <p className="eyebrow">Organization overview</p>
-                    <h1 id="dashboard-title">{dashboard.organization.name}</h1>
+                    <h1 id="dashboard-title">{route === 'overview' ? dashboard.organization.name : route === 'manual-review' ? 'Manual Review' : route === 'organization' ? 'Organization / Team' : route.charAt(0).toUpperCase() + route.slice(1)}</h1>
                     <p>
                       Monitor automated findings, regressions, evidence, and human review across
                       your workspace.
@@ -2296,7 +2305,7 @@ export function AccessPulseApp() {
                 </div>
                 <section
                   className="workspace-command-center"
-                  aria-label="Workspace monitoring pulse"
+                  aria-label={route === 'overview' ? 'Workspace monitoring pulse' : undefined}
                 >
                   <div className="command-center-copy">
                     <p className="eyebrow">Monitoring command center</p>
@@ -2390,7 +2399,7 @@ export function AccessPulseApp() {
                 {billing ? (
                   <section
                     className="sites-panel billing-panel"
-                    id="billing"
+                    id={route === 'billing' ? 'billing' : undefined}
                     aria-labelledby="billing-title"
                   >
                     <div className="detail-heading">
@@ -2493,7 +2502,7 @@ export function AccessPulseApp() {
                     </p>
                   </section>
                 ) : (
-                  <section className="sites-panel billing-panel" id="billing">
+                    <section className="sites-panel billing-panel" id={route === 'billing' ? 'billing' : undefined}>
                     <div className="empty-state compact-empty">
                       <span className="empty-state-icon" aria-hidden="true">
                         <AppIcon name="billing" />
@@ -2546,7 +2555,7 @@ export function AccessPulseApp() {
                     </div>
                   )}
                 </section>
-                <section className="sites-panel" id="sites" aria-labelledby="sites-title">
+                <section className="sites-panel" id={route === 'sites' ? 'sites' : undefined} aria-labelledby="sites-title">
                   <div>
                     <p className="eyebrow">Sites</p>
                     <h2 id="sites-title">
@@ -2810,7 +2819,7 @@ export function AccessPulseApp() {
                         ) : null}
                       </div>
                     ) : null}
-                    <div className="scan-box" id="scans" aria-labelledby="scan-history-title">
+                    <div className="scan-box" id={route === 'scans' ? 'scans' : undefined} aria-labelledby="scan-history-title">
                       <div>
                         <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
                         <p>
@@ -2976,7 +2985,7 @@ export function AccessPulseApp() {
                     </div>
                     <section
                       className="scan-box evidence-panel"
-                      id="evidence"
+                      id={route === 'evidence' ? 'evidence' : undefined}
                       aria-labelledby="evidence-title"
                     >
                       <div>
@@ -3036,7 +3045,7 @@ export function AccessPulseApp() {
                         </div>
                       )}
                     </section>
-                    <div className="scan-box" id="issues" aria-labelledby="issues-title">
+                    <div className="scan-box" id={route === 'issues' ? 'issues' : undefined} aria-labelledby="issues-title">
                       <div>
                         <h3 id="issues-title">Automated findings</h3>
                         <p>
@@ -3168,9 +3177,20 @@ export function AccessPulseApp() {
                       ) : (
                         <ul className="scan-history">
                           {issues.map((issue) => (
-                            <li key={issue.id}>
+                            <li key={issue.id} className="issue-card guided-step-content">
                               <span>
-                                <strong>{issue.title || issue.axeRuleId}</strong>
+                                <strong className="guided-step-header">{issue.title || issue.axeRuleId}</strong>
+                                <small className="impact-counts">
+                                  {issue.impact} impact · {issue.normalizedRoute}
+                                </small>
+                                <span className="what-is-wrong">
+                                  <strong>What is wrong</strong>{' '}
+                                  {issue.description || 'This page contains an accessibility issue that needs review.'}
+                                </span>
+                                <span className="how-to-fix">
+                                  <strong>How to fix</strong>{' '}
+                                  Review the affected element and apply the recommended accessible pattern.
+                                </span>
                                 <small>
                                   {issue.axeRuleId} · {issue.normalizedRoute} ·{' '}
                                   <StatusBadge value={issue.impact} />{' '}
@@ -3188,6 +3208,11 @@ export function AccessPulseApp() {
                               >
                                 View {issue.axeRuleId} evidence
                               </button>
+                              <details className="technical-details">
+                                <summary>Technical details</summary>
+                                <code>{issue.axeRuleId}</code>
+                                <span>Fingerprint and selector evidence are available in the issue detail.</span>
+                              </details>
                               {canManageWorkspace ? (
                                 <button
                                   type="button"
@@ -3332,7 +3357,7 @@ export function AccessPulseApp() {
                     </div>
                     <div
                       className="scan-box"
-                      id="manual-review"
+                      id={route === 'manual-review' ? 'manual-review' : undefined}
                       aria-labelledby="manual-review-title"
                     >
                       <div>

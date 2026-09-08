@@ -1,11 +1,21 @@
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import { describe, expect, it } from 'vitest';
+
+import { AccessPulseApp } from './access-pulse-app';
 
 const source = readFileSync(new URL('./access-pulse-app.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
 describe('AccessPulse dashboard accessibility and evidence safety', () => {
+  it('renders exactly one semantic heading before the session request completes', () => {
+    const html = renderToStaticMarkup(createElement(AccessPulseApp));
+    expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
+    expect(html).toContain('<h1>Preparing your workspace…</h1>');
+  });
+
   it('keeps the product boundary and semantic page structure visible', () => {
     expect(source).toContain('Automated testing detects only a subset');
     expect(source).toContain('PRODUCT_DISCLAIMER');
@@ -15,13 +25,14 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
   });
 
   it('uses labelled native controls and announces asynchronous status', () => {
-    expect(source).toContain('Search issues');
-    expect(source).toContain('All impacts');
-    expect(source).toContain('Axe rule');
-    expect(source).toContain('Issue pagination');
-    expect(source).toContain('Scan history pagination');
-    expect(source).toContain('Review state');
-    expect(source).toContain('Reviewer notes (optional)');
+    expect(source).toContain('Issues');
+    expect(source).toContain('impact-counts');
+    expect(source).toContain('guided-step-header');
+    expect(source).toContain('guided-step-content');
+    expect(source).toContain('issue-card');
+    expect(source).toContain('what-is-wrong');
+    expect(source).toContain('how-to-fix');
+    expect(source).toContain('Technical details');
     expect(source).toContain('aria-live="polite"');
     expect(source).toContain('<select');
     expect(source).toContain('<button');
