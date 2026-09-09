@@ -83,7 +83,8 @@ describe('M6 dashboards and manual review tenant boundary', () => {
     await ownerA
       .post(`/v1/organizations/${organizationAId}/memberships`)
       .set('Origin', ORIGIN)
-      .send({ email: emails[2], role: 'member' });
+      .send({ email: emails[2], role: 'member' })
+      .expect(201);
     await memberA
       .post('/v1/auth/active-organization')
       .set('Origin', ORIGIN)
@@ -270,6 +271,27 @@ describe('M6 dashboards and manual review tenant boundary', () => {
   });
 
   it('returns bounded, correct active-tenant organization and Site aggregates', async () => {
+    const sites = await ownerA.get('/v1/sites').expect(200);
+    const rows = sites.body as Array<{
+      id: string;
+      monitoring: {
+        openIssues: number;
+        regressedIssues: number;
+        latestScan: { status: string } | null;
+      };
+    }>;
+    expect(rows).toHaveLength(2);
+    expect(rows.find(({ id }) => id === siteAId)?.monitoring).toMatchObject({
+      openIssues: 1,
+      regressedIssues: 1,
+      latestScan: { status: 'failed' },
+    });
+    expect(rows.find(({ id }) => id !== siteAId)?.monitoring).toEqual({
+      openIssues: 0,
+      regressedIssues: 0,
+      latestScan: null,
+    });
+    expect(rows.some(({ id }) => id === siteBId)).toBe(false);
     const dashboard = await ownerA.get('/v1/dashboard');
     expect(dashboard.status).toBe(200);
     expect(dashboard.body).toMatchObject({

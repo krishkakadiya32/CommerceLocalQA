@@ -116,11 +116,48 @@ export class SitesService {
 
   async list(tenant: TenantContext) {
     await this.expireStale(tenant.organizationId);
-    return this.database.client.site.findMany({
-      where: { organizationId: tenant.organizationId, archivedAt: null },
-      orderBy: { createdAt: 'desc' },
-      select: siteSelection,
+    const issueCountQuery = this.database.client.accessibilityIssue.groupBy({
+      by: ['siteId', 'status'],
+      orderBy: [{ siteId: 'asc' }, { status: 'asc' }],
+      where: { organizationId: tenant.organizationId, site: { archivedAt: null } },
+      _count: { _all: true },
     });
+    const [sites, issueCounts] = await this.database.client.$transaction([
+      this.database.client.site.findMany({
+        where: { organizationId: tenant.organizationId, archivedAt: null },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          ...siteSelection,
+          scans: {
+            where: { organizationId: tenant.organizationId },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 1,
+            select: {
+              id: true,
+              status: true,
+              createdAt: true,
+              newIssues: true,
+              fixedIssues: true,
+              regressedIssues: true,
+              pagesCompleted: true,
+            },
+          },
+        },
+      }),
+      issueCountQuery,
+    ]);
+    return sites.map(({ scans, ...site }) => ({
+      ...site,
+      monitoring: {
+        latestScan: scans[0] ?? null,
+        openIssues:
+          issueCounts.find((count) => count.siteId === site.id && count.status === 'open')?._count
+            ._all ?? 0,
+        regressedIssues:
+          issueCounts.find((count) => count.siteId === site.id && count.status === 'regressed')
+            ?._count._all ?? 0,
+      },
+    }));
   }
 
   async get(tenant: TenantContext, siteId: string) {

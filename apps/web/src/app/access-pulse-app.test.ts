@@ -74,6 +74,12 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('Not verified');
   });
 
+  it('does not advertise unavailable mobile verification as a customer feature', () => {
+    expect(source).not.toContain('Mobile verification');
+    expect(source).not.toContain('Send verification code');
+    expect(source).not.toContain('Verify mobile number');
+  });
+
   it('never exposes verification credentials through a frontend test endpoint', () => {
     expect(source).not.toContain('/test/messages');
     expect(source).not.toContain('verificationToken');
@@ -124,7 +130,6 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
   it('uses the approved dimensional monitoring language without fabricated claims', () => {
     expect(source).toContain('CommerceMonitoringScene');
     expect(source).toContain('commerce-scene');
-    expect(source).toContain('workspace-command-center');
     expect(source).toContain('auth-proof-strip');
     expect(source).toContain('Public pages only');
     expect(source).toContain('Private and time-bound');

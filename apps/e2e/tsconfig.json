@@ -1,6 +1,7 @@
 {
   "extends": "../../packages/config/typescript/node.json",
   "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "noEmit": true

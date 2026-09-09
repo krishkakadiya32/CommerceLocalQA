@@ -32,7 +32,26 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const correlationId = request.correlationId ?? 'unavailable';
 
     if (status >= 500) {
-      this.logger.error({ event: 'request_failed', status, code, correlationId });
+      const databaseCode =
+        this.isRecord(exception) &&
+        typeof exception.code === 'string' &&
+        /^P\d{4}$/.test(exception.code)
+          ? exception.code
+          : undefined;
+      const cause =
+        this.isRecord(exception) && this.isRecord(exception.cause) ? exception.cause : null;
+      const sqlState =
+        cause && typeof cause.originalCode === 'string' && /^[0-9A-Z]{5}$/.test(cause.originalCode)
+          ? cause.originalCode
+          : undefined;
+      this.logger.error({
+        event: 'request_failed',
+        status,
+        code,
+        correlationId,
+        ...(databaseCode ? { databaseCode } : {}),
+        ...(sqlState ? { sqlState } : {}),
+      });
     }
 
     const problem: ProblemDetails = {

@@ -192,6 +192,45 @@ describe('M1 authentication and tenant isolation', () => {
     expect(removeFinalOwner.body.code).toBe('LAST_OWNER_REQUIRED');
   });
 
+  it('preserves one owner when two owners concurrently demote themselves', async () => {
+    const ownerA = await database.client.membership.findFirstOrThrow({
+      where: { organizationId: organizationAId, user: { email: emailA } },
+    });
+    const ownerB = await database.client.membership.findFirstOrThrow({
+      where: { organizationId: organizationAId, user: { email: emailB } },
+    });
+    await userA
+      .patch(`/v1/organizations/${organizationAId}/memberships/${ownerB.id}`)
+      .set('Origin', ORIGIN)
+      .send({ role: 'owner' })
+      .expect(200);
+    const before = await database.client.auditLog.count({
+      where: { organizationId: organizationAId, action: 'membership.role_changed' },
+    });
+    const responses = await Promise.all([
+      userA
+        .patch(`/v1/organizations/${organizationAId}/memberships/${ownerA.id}`)
+        .set('Origin', ORIGIN)
+        .send({ role: 'admin' }),
+      userB
+        .patch(`/v1/organizations/${organizationAId}/memberships/${ownerB.id}`)
+        .set('Origin', ORIGIN)
+        .send({ role: 'admin' }),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(responses.find(({ status }) => status === 409)?.body.code).toBe('LAST_OWNER_REQUIRED');
+    expect(
+      await database.client.membership.count({
+        where: { organizationId: organizationAId, role: 'owner' },
+      }),
+    ).toBe(1);
+    expect(
+      await database.client.auditLog.count({
+        where: { organizationId: organizationAId, action: 'membership.role_changed' },
+      }),
+    ).toBe(before + 1);
+  });
+
   it('conceals every tested foreign tenant route and guessed child resource', async () => {
     const attempts = [
       userA.get(`/v1/organizations/${organizationBId}`),

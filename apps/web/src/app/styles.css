@@ -1393,6 +1393,12 @@ code {
   position: absolute;
   z-index: 50;
 }
+
+.app-header > .user-menu {
+  min-width: 0;
+  max-width: 50%;
+  overflow-wrap: anywhere;
+}
 .sidebar-account nav {
   bottom: calc(100% + 0.5rem);
   left: 0.4rem;
@@ -2717,6 +2723,7 @@ dd {
     grid-template-columns: 1fr;
   }
 }
+
 .evidence-list li {
   background: #f6f7f4;
   border: 1px solid var(--border);
@@ -2919,6 +2926,7 @@ dd {
 }
 
 .account-settings {
+  overflow-wrap: anywhere;
   max-width: 980px;
   padding-top: 2.5rem;
 }
@@ -3548,6 +3556,99 @@ dd {
 .technical-details { color: var(--text-muted); font-size: 0.8rem; margin-top: 0.75rem; }
 .technical-details summary { color: var(--brand); cursor: pointer; font-weight: 700; }
 .technical-details code { display: block; margin-top: 0.45rem; }
+.scan-progress-copy {
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.advanced-filters {
+  align-self: end;
+  grid-column: 1 / -1;
+}
+.advanced-filters summary {
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 750;
+  padding: 0.5rem 0;
+}
+.advanced-filters-grid {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 0.75rem;
+}
+.remediation-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 1rem 0;
+}
+.remediation-grid section,
+.issue-evidence-summary {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+}
+.remediation-grid h5,
+.issue-evidence-summary h5 { margin: 0 0 0.35rem; }
+.remediation-grid p,
+.issue-evidence-summary p { color: var(--text-secondary); margin: 0; }
+.issue-evidence-summary { margin: 1rem 0; }
+.issue-technical-details { margin-top: 1rem; }
+.organization-create-form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  max-width: 32rem;
+}
+.organization-create-form button { justify-self: start; }
+.team-panel { margin-block: 2rem; }
+.team-list { list-style: none; padding: 0; }
+.team-list > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; padding-block: 1rem; border-bottom: 1px solid var(--border); }
+.team-list > li > div:first-child { display: grid; align-content: start; overflow-wrap: anywhere; }
+.team-list span { color: var(--text-secondary); }
+.team-member-actions form { display: grid; gap: 0.75rem; }
+.team-member-actions details { margin-top: 1rem; }
+.team-add-form { max-width: 34rem; display: grid; gap: 1rem; margin-top: 2rem; }
+.team-add-form h3, .team-add-form p { margin: 0; }
+@media (max-width: 620px) { .team-list > li { grid-template-columns: 1fr; } }
+.workspace-overview { padding-block: 1rem; }
+.workspace-overview h2 { font-size: 1.4rem; }
+.attention-list { list-style: none; padding: 0; margin: 0; }
+.attention-list li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 1rem 0; border-bottom: 1px solid var(--border); }
+.attention-list h3 { font-size: 1rem; margin: 0; }
+.attention-list p { margin: 0.25rem 0 0; color: var(--text-secondary); }
+.attention-list a { flex-shrink: 0; font-weight: 650; }
+.overview-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-block: 1.5rem; }
+.overview-totals dt { color: var(--text-secondary); font-size: 0.9rem; }
+.overview-totals dd { font-size: 1.8rem; font-weight: 700; margin: 0.25rem 0 0; }
+.human-review-reminder { border-top: 1px solid var(--border); padding-top: 1rem; color: var(--text-secondary); }
+.issues-panel h4 { font-size: 1.3rem; line-height: 1.3; }
+@media (max-width: 620px) {
+  .attention-list li { align-items: start; flex-direction: column; }
+  .overview-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.site-list, .site-list > li, .site-row, .site-row > span { min-width: 0; }
+.site-row > span:first-child { flex: 1; overflow-wrap: anywhere; }
+.remediation-grid section, .issue-evidence-summary { background: transparent; border: 0; padding: 0; }
+.issues-panel .detail-panel { box-shadow: none; border: 0; padding: 0; }
+.remediation-grid { gap: 1.5rem; }
+@media (max-width: 620px) {
+  .site-row { flex-wrap: wrap; }
+  .primary-nav { min-width: 0; }
+  .issues-panel { padding-inline: 0; border: 0; box-shadow: none; background: transparent; }
+}
+.remediation-grid ol { padding-inline-start: 1.2rem; }
+.remediation-grid li + li { margin-top: 0.6rem; }
+@media (max-width: 860px) {
+  .advanced-filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .advanced-filters-grid { grid-template-columns: 1fr; }
+  .remediation-grid { grid-template-columns: 1fr; }
+}
 
 @media (max-width: 900px) {
   .guided-steps { grid-template-columns: repeat(2, 1fr); }

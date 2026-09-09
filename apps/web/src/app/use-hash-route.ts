@@ -46,7 +46,8 @@ export function useHashRoute() {
 
   const navigate = useCallback((next: AppRoute) => {
     setRoute(next);
-    if (window.location.hash !== `#${next}`) window.location.hash = next;
+    if (typeof window !== 'undefined' && window.location.hash !== `#${next}`)
+      window.location.hash = next;
   }, []);
 
   return { route, navigate };

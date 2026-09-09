@@ -58,6 +58,8 @@ The database session may reference an active organization for workspace switchin
 
 The API uses global authentication and tenant-authorization guards. Public routes are explicitly annotated. Tenant routes declare required roles as metadata and resolve membership before controller code runs. Services still perform tenant-scoped database mutations so guards are not the sole isolation layer.
 
+Membership mutations retain Serializable isolation and retry the entire database-only transaction up to five times on Prisma's confirmed-abort `P2034` conflict or its PostgreSQL adapter's `TransactionWriteConflict` with SQLSTATE `40001`. Each attempt repeats authorization and final-owner checks; audit writes roll back with the attempt. Other failures are not replayed. Exhausted conflicts return a structured, retryable `TRANSACTION_BUSY` response. No network side effects belong inside this retry boundary.
+
 ## Sites and ownership verification (M2)
 
 The `/v1/sites` API derives organization scope only from the authenticated session's active organization. The global tenant guard revalidates membership and declared roles before controllers run, and every Site/verification query also includes `organizationId`. Site IDs never select a row outside that scope.

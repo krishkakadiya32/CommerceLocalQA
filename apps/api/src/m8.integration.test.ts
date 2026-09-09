@@ -138,11 +138,13 @@ describe('M8 Stripe billing and trusted entitlements', () => {
     await ownerA
       .post(`/v1/organizations/${organizationAId}/memberships`)
       .set('Origin', ORIGIN)
-      .send({ email: emails[2], role: 'member' });
+      .send({ email: emails[2], role: 'member' })
+      .expect(201);
     await memberA
       .post('/v1/auth/active-organization')
       .set('Origin', ORIGIN)
-      .send({ organizationId: organizationAId });
+      .send({ organizationId: organizationAId })
+      .expect(204);
 
     const future = new Date(Date.now() + 86_400_000);
     verifiedSiteBId = (

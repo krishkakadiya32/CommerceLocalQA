@@ -17,6 +17,27 @@ const site = {
   createdAt: '2026-09-01T00:00:00Z',
   updatedAt: '2026-09-01T00:00:00Z',
 };
+const issue = {
+  id: 'issue-image',
+  axeRuleId: 'image-alt',
+  title: 'Images must have alternate text',
+  impact: 'critical',
+  normalizedRoute: '/',
+  status: 'open',
+  firstSeenAt: '2026-09-01T00:00:00Z',
+  lastSeenAt: '2026-09-01T00:00:00Z',
+  _count: { occurrences: 1 },
+  occurrences: [
+    {
+      id: 'occurrence-image',
+      createdAt: '2026-09-01T00:00:00Z',
+      summary: 'Missing alternative',
+      htmlSnippet: '<img onerror="alert(1)">',
+      stableLocator: '#hero',
+      scannedPage: { normalizedRoute: '/', artifacts: [{ id: 'artifact-image' }] },
+    },
+  ],
+};
 
 // Model browser fragment navigation and history without changing application handlers.
 function browserAt(initial: string) {
@@ -59,7 +80,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function renderAt(hash: string) {
+async function renderAt(hash: string, withIssue = false) {
   const browser = browserAt(hash);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', browser);
@@ -89,7 +110,13 @@ async function renderAt(hash: string) {
           recentScans: [],
         };
       else if (path === '/v1/sites') body = [site];
-      else if (path.endsWith('/scans') || path.endsWith('/issues')) body = { items: [], total: 0 };
+      else if (path.endsWith('/memberships')) body = [];
+      else if (path === '/v1/issues/issue-image') body = issue;
+      else if (path === '/v1/artifacts/artifact-image/access')
+        body = { accessUrl: 'https://evidence.example.test/private.png' };
+      else if (path.endsWith('/issues'))
+        body = { items: withIssue ? [issue] : [], total: withIssue ? 1 : 0 };
+      else if (path.endsWith('/scans')) body = { items: [], total: 0 };
       else if (path.endsWith('/manual-checks'))
         body = { checks: [], total: 0, reviewed: 0, checklistVersion: 1 };
       else if (path.endsWith('/dashboard'))
@@ -122,7 +149,7 @@ function expectWorkspace(route: keyof typeof workspaceRoutes) {
     route === 'overview' ? organization.name : workspaceRoutes[route],
   ]);
   expect(
-    renderer!.root.findAllByProps({ 'aria-label': 'Workspace monitoring pulse' }),
+    renderer!.root.findAllByProps({ 'aria-label': 'Workspace priorities' }),
   ).toHaveLength(route === 'overview' ? 1 : 0);
   expect(renderer!.root.findAllByProps({ id: 'billing' })).toHaveLength(
     route === 'billing' ? 1 : 0,
@@ -138,6 +165,46 @@ async function clickButton(button: ReactTestInstance) {
 }
 
 describe('workspace hash navigation', () => {
+  it('shows a practical fix and opens evidence without expanding technical details', async () => {
+    const browser = await renderAt('#issues', true);
+    const popup = { opener: {}, location: { replace: vi.fn() }, close: vi.fn() };
+    const open = vi.fn(() => popup);
+    Object.assign(browser, { open });
+    await clickButton(
+      renderer!.root.findByProps({ 'aria-label': 'Organization sites' }).findByType('button'),
+    );
+    await clickButton(
+      renderer!.root
+        .findAllByType('button')
+        .find((button) => button.children[0] === 'View problem and fix')!,
+    );
+    const detail = renderer!.root.findByProps({ 'aria-labelledby': 'issue-detail-title' });
+    expect(detail.findByType('h4').children).toEqual(['An image needs a text alternative']);
+    expect(detail.findAllByType('ol')[0]!.findAllByType('li')).toHaveLength(3);
+    const technical = detail.findByType('details');
+    expect(technical.props.open).toBeUndefined();
+    expect(technical.findAllByType('button')).toHaveLength(0);
+    expect(
+      technical
+        .findAllByType('code')
+        .some((code) => code.children.includes(issue.occurrences[0]!.htmlSnippet)),
+    ).toBe(true);
+    const screenshot = detail
+      .findAllByType('button')
+      .find((button) =>
+        button.children.some(
+          (child) => typeof child === 'string' && child.startsWith('Open screenshot evidence for'),
+        ),
+      )!;
+    await clickButton(screenshot);
+    expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+    expect(popup.opener).toBeNull();
+    expect(popup.location.replace).toHaveBeenCalledWith(
+      'https://evidence.example.test/private.png',
+    );
+    expect(popup.close).not.toHaveBeenCalled();
+    expect(renderer!.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+  });
   it.each(Object.keys(workspaceRoutes) as (keyof typeof workspaceRoutes)[])(
     'opens #%s on initial load and reload',
     async (route) => {
@@ -181,6 +248,22 @@ describe('workspace hash navigation', () => {
       for (const other of ['scans', 'issues', 'manual-review', 'evidence']) {
         if (other !== route) expect(renderer!.root.findAllByProps({ id: other })).toHaveLength(0);
       }
+      const panels = {
+        scans: 'scan-history-title',
+        issues: 'issues-title',
+        'manual-review': 'manual-review-title',
+        evidence: 'evidence-title',
+      };
+      for (const [other, title] of Object.entries(panels)) {
+        expect(renderer!.root.findAllByProps({ 'aria-labelledby': title })).toHaveLength(
+          other === route ? 1 : 0,
+        );
+      }
+      expect(renderer!.root.findAllByProps({ className: 'verification-box' })).toHaveLength(0);
+      expect(renderer!.root.findAllByProps({ name: 'url' })).toHaveLength(0);
+      expect(renderer!.root.findAllByProps({ 'aria-label': 'Organization summary' })).toHaveLength(
+        0,
+      );
     },
   );
 

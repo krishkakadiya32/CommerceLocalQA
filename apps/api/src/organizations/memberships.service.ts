@@ -9,6 +9,7 @@ import { Injectable } from '@nestjs/common';
 import { AppException } from '../common/app.exception.js';
 import type { AuthContext } from '../common/request-context.js';
 import { DatabaseService } from '../database/database.service.js';
+import { retryTransaction } from '../database/retry-transaction.js';
 import { AuthorizationService } from './authorization.service.js';
 
 export interface MembershipListItem {
@@ -63,38 +64,40 @@ export class MembershipsService {
       });
     }
     try {
-      return await this.database.client.$transaction(
-        async (transaction) => {
-          const tenant = await this.authorization.resolveTenantWithClient(
-            transaction,
-            auth.userId,
-            organizationId,
-            ['owner', 'admin'],
-          );
-          this.authorization.assertCanManageRole(tenant.role, 'member', input.role);
-          const membership = await transaction.membership.create({
-            data: { organizationId, userId: user.id, role: input.role },
-            select: {
-              id: true,
-              role: true,
-              createdAt: true,
-              user: { select: { id: true, email: true, displayName: true } },
-            },
-          });
-          await transaction.auditLog.create({
-            data: {
+      return await retryTransaction(() =>
+        this.database.client.$transaction(
+          async (transaction) => {
+            const tenant = await this.authorization.resolveTenantWithClient(
+              transaction,
+              auth.userId,
               organizationId,
-              actorUserId: auth.userId,
-              action: 'membership.created',
-              targetType: 'Membership',
-              targetId: membership.id,
-              metadata: { userId: user.id, role: input.role },
-              correlationId,
-            },
-          });
-          return membership;
-        },
-        { isolationLevel: 'Serializable' },
+              ['owner', 'admin'],
+            );
+            this.authorization.assertCanManageRole(tenant.role, 'member', input.role);
+            const membership = await transaction.membership.create({
+              data: { organizationId, userId: user.id, role: input.role },
+              select: {
+                id: true,
+                role: true,
+                createdAt: true,
+                user: { select: { id: true, email: true, displayName: true } },
+              },
+            });
+            await transaction.auditLog.create({
+              data: {
+                organizationId,
+                actorUserId: auth.userId,
+                action: 'membership.created',
+                targetType: 'Membership',
+                targetId: membership.id,
+                metadata: { userId: user.id, role: input.role },
+                correlationId,
+              },
+            });
+            return membership;
+          },
+          { isolationLevel: 'Serializable' },
+        ),
       );
     } catch (error) {
       if (isUniqueConstraintError(error)) {
@@ -115,46 +118,48 @@ export class MembershipsService {
     auth: AuthContext,
     correlationId: string,
   ) {
-    return this.database.client.$transaction(
-      async (transaction) => {
-        const tenant = await this.authorization.resolveTenantWithClient(
-          transaction,
-          auth.userId,
-          organizationId,
-          ['owner', 'admin'],
-        );
-        const target = await transaction.membership.findFirst({
-          where: { id: membershipId, organizationId },
-          select: { id: true, userId: true, role: true },
-        });
-        if (!target) throw this.notFound();
-        this.authorization.assertCanManageRole(tenant.role, target.role, input.role);
-        await this.assertOwnerContinuity(organizationId, target.role, input.role, transaction);
-
-        const updated = await transaction.membership.update({
-          where: { id: target.id },
-          data: { role: input.role },
-          select: {
-            id: true,
-            role: true,
-            updatedAt: true,
-            user: { select: { id: true, email: true, displayName: true } },
-          },
-        });
-        await transaction.auditLog.create({
-          data: {
+    return retryTransaction(() =>
+      this.database.client.$transaction(
+        async (transaction) => {
+          const tenant = await this.authorization.resolveTenantWithClient(
+            transaction,
+            auth.userId,
             organizationId,
-            actorUserId: auth.userId,
-            action: 'membership.role_changed',
-            targetType: 'Membership',
-            targetId: target.id,
-            metadata: { userId: target.userId, previousRole: target.role, nextRole: input.role },
-            correlationId,
-          },
-        });
-        return updated;
-      },
-      { isolationLevel: 'Serializable' },
+            ['owner', 'admin'],
+          );
+          const target = await transaction.membership.findFirst({
+            where: { id: membershipId, organizationId },
+            select: { id: true, userId: true, role: true },
+          });
+          if (!target) throw this.notFound();
+          this.authorization.assertCanManageRole(tenant.role, target.role, input.role);
+          await this.assertOwnerContinuity(organizationId, target.role, input.role, transaction);
+
+          const updated = await transaction.membership.update({
+            where: { id: target.id },
+            data: { role: input.role },
+            select: {
+              id: true,
+              role: true,
+              updatedAt: true,
+              user: { select: { id: true, email: true, displayName: true } },
+            },
+          });
+          await transaction.auditLog.create({
+            data: {
+              organizationId,
+              actorUserId: auth.userId,
+              action: 'membership.role_changed',
+              targetType: 'Membership',
+              targetId: target.id,
+              metadata: { userId: target.userId, previousRole: target.role, nextRole: input.role },
+              correlationId,
+            },
+          });
+          return updated;
+        },
+        { isolationLevel: 'Serializable' },
+      ),
     );
   }
 
@@ -164,39 +169,41 @@ export class MembershipsService {
     auth: AuthContext,
     correlationId: string,
   ): Promise<void> {
-    await this.database.client.$transaction(
-      async (transaction) => {
-        const tenant = await this.authorization.resolveTenantWithClient(
-          transaction,
-          auth.userId,
-          organizationId,
-          ['owner', 'admin'],
-        );
-        const target = await transaction.membership.findFirst({
-          where: { id: membershipId, organizationId },
-          select: { id: true, userId: true, role: true },
-        });
-        if (!target) throw this.notFound();
-        this.authorization.assertCanManageRole(tenant.role, target.role);
-        await this.assertOwnerContinuity(organizationId, target.role, undefined, transaction);
-        await transaction.auditLog.create({
-          data: {
+    await retryTransaction(() =>
+      this.database.client.$transaction(
+        async (transaction) => {
+          const tenant = await this.authorization.resolveTenantWithClient(
+            transaction,
+            auth.userId,
             organizationId,
-            actorUserId: auth.userId,
-            action: 'membership.removed',
-            targetType: 'Membership',
-            targetId: target.id,
-            metadata: { userId: target.userId, previousRole: target.role },
-            correlationId,
-          },
-        });
-        await transaction.membership.delete({ where: { id: target.id } });
-        await transaction.session.updateMany({
-          where: { userId: target.userId, activeOrganizationId: organizationId },
-          data: { activeOrganizationId: null },
-        });
-      },
-      { isolationLevel: 'Serializable' },
+            ['owner', 'admin'],
+          );
+          const target = await transaction.membership.findFirst({
+            where: { id: membershipId, organizationId },
+            select: { id: true, userId: true, role: true },
+          });
+          if (!target) throw this.notFound();
+          this.authorization.assertCanManageRole(tenant.role, target.role);
+          await this.assertOwnerContinuity(organizationId, target.role, undefined, transaction);
+          await transaction.auditLog.create({
+            data: {
+              organizationId,
+              actorUserId: auth.userId,
+              action: 'membership.removed',
+              targetType: 'Membership',
+              targetId: target.id,
+              metadata: { userId: target.userId, previousRole: target.role },
+              correlationId,
+            },
+          });
+          await transaction.membership.delete({ where: { id: target.id } });
+          await transaction.session.updateMany({
+            where: { userId: target.userId, activeOrganizationId: organizationId },
+            data: { activeOrganizationId: null },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      ),
     );
   }
 

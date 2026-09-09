@@ -64,6 +64,7 @@ describe('Organization creation form', () => {
           });
         }
         if (path === '/v1/sites') return jsonResponse([]);
+        if (path.endsWith('/memberships')) return jsonResponse([]);
         if (path === '/v1/billing') {
           return jsonResponse({
             plan: 'free',
@@ -100,7 +101,7 @@ describe('Organization creation form', () => {
       for (let attempt = 0; attempt < 5; attempt += 1) await Promise.resolve();
     });
 
-    const organizationForm = renderer.root.findByProps({ className: 'compact-form' });
+    const organizationForm = renderer.root.findByProps({ 'aria-label': 'Create organization' });
     const nameInput = organizationForm.findByProps({ name: 'name' });
     const changeName = nameInput.props.onChange as (event: { target: { value: string } }) => void;
     act(() => {
@@ -124,7 +125,7 @@ describe('Organization creation form', () => {
       await Promise.resolve();
     });
 
-    const refreshedForm = renderer.root.findByProps({ className: 'compact-form' });
+    const refreshedForm = renderer.root.findByProps({ 'aria-label': 'Create organization' });
     expect(refreshedForm.findByProps({ name: 'name' }).props.value).toBe('');
     expect(refreshedForm.findByType('button').props.disabled).toBe(false);
     expect(renderer.root.findByProps({ id: 'organization-selector' }).props.value).toBe(
