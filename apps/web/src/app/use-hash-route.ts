@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 export const workspaceRoutes = {
   overview: 'Overview',
-  sites: 'Sites',
+  sites: 'Websites',
   scans: 'Scans',
   issues: 'Issues',
-  'manual-review': 'Manual Review',
+  'manual-review': 'Human Review',
   evidence: 'Evidence',
   billing: 'Billing',
   organization: 'Organization / Team',

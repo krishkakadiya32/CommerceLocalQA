@@ -88,7 +88,7 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
 
   it('provides a consistent premium shell and accessible destructive confirmations', () => {
     expect(source).toContain('Primary navigation');
-    expect(source).toContain('Manual Review');
+    expect(source).toContain('Human Review');
     expect(source).toContain('Organization / Team');
     expect(source).toContain('role="dialog"');
     expect(source).toContain('aria-modal="true"');
@@ -104,7 +104,7 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('never marked');
     expect(source).toContain('does not create a compliance');
     expect(source).toContain('manual-review-groups');
-    expect(source).toContain('No manual review has been loaded yet');
+    expect(source).toContain('No human review has been loaded yet');
   });
 
   it('keeps Evidence discoverable with an honest empty state', () => {

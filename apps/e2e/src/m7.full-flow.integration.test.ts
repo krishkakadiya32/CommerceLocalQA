@@ -273,6 +273,7 @@ describe.skipIf(!enabled)(
       await page.getByLabel('Current organization', { exact: true }).selectOption(organizationAId);
       await page.getByRole('heading', { name: 'M7 Full Flow A' }).waitFor();
       await page.goto(`${WEB_ORIGIN}/#sites`);
+      expect(await page.locator('.site-detail').count()).toBe(0);
       await page.getByRole('button', { name: /M7 Full Flow Site/u }).click();
       await page.getByRole('button', { name: 'Get verification tag', exact: true }).click();
       verificationTag = await page.locator('.meta-instructions > code').innerText();
@@ -319,6 +320,13 @@ describe.skipIf(!enabled)(
       await page.reload();
       await page.getByRole('heading', { name: 'M7 Full Flow Site', exact: true }).waitFor();
       await page.getByRole('button', { name: 'View scan details' }).click();
+      expect(
+        await page
+          .getByText('An image needs a text alternative', { exact: true })
+          .first()
+          .isVisible(),
+      ).toBe(true);
+      expect(await page.getByText('image-alt', { exact: true }).isVisible()).toBe(false);
       const evidenceButton = page.getByRole('button', { name: 'Open screenshot evidence for /' });
       await evidenceButton.waitFor();
       const popupPromise = context.waitForEvent('page');
@@ -387,7 +395,7 @@ describe.skipIf(!enabled)(
         (response) =>
           response.url().includes('/v1/manual-checks/') && response.request().method() === 'PATCH',
       );
-      await reviewForm.getByRole('button', { name: 'Save manual review' }).click();
+      await reviewForm.getByRole('button', { name: 'Save human review' }).click();
       expect((await savedReview).status()).toBe(200);
       await page.reload();
       await page.locator('.manual-review-groups form').first().getByLabel('Review state').waitFor();
@@ -431,7 +439,7 @@ describe.skipIf(!enabled)(
           .toBeGreaterThan(0);
         await page.getByRole('button', { name: 'View problem and fix' }).first().click();
         const detail = page.getByRole('region', { name: 'An image needs a text alternative' });
-        expect(await detail.locator(`.status-${expectedStatus}`).isVisible()).toBe(true);
+        await detail.locator(`.status-${expectedStatus}`).waitFor();
       }
       await page.goto(`${WEB_ORIGIN}/#organization`);
       const addMember = page.getByRole('form', { name: 'Add team member' });

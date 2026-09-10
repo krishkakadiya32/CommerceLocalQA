@@ -656,6 +656,7 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...init,
+      cache: init?.cache ?? 'no-store',
       credentials: 'include',
       headers,
     });
@@ -1245,6 +1246,7 @@ export function AccessPulseApp() {
   async function viewIssue(issueId: string): Promise<void> {
     const siteId = selectedSiteIdRef.current;
     setError(null);
+    setSelectedIssue(null);
     try {
       const issue = await apiRequest<IssuePayload>(`/v1/issues/${issueId}`);
       if (selectedSiteIdRef.current === siteId) setSelectedIssue(issue);
@@ -2178,13 +2180,13 @@ export function AccessPulseApp() {
             </a>
             <a
               href="#sites"
-              aria-label="Sites"
+              aria-label="Websites"
               aria-current={
                 ['sites', 'site-overview', 'site-settings'].includes(route) ? 'page' : undefined
               }
             >
               <AppIcon name="sites" />
-              <span>Sites</span>
+              <span>Websites</span>
             </a>
             <a
               href="#scans"
@@ -2204,11 +2206,11 @@ export function AccessPulseApp() {
             </a>
             <a
               href="#manual-review"
-              aria-label="Manual Review"
+              aria-label="Human Review"
               aria-current={route === 'manual-review' ? 'page' : undefined}
             >
               <AppIcon name="review" />
-              <span>Manual Review</span>
+              <span>Human Review</span>
             </a>
             <a
               href="#evidence"
@@ -2396,16 +2398,24 @@ export function AccessPulseApp() {
                       {route === 'overview'
                         ? dashboard.organization.name
                         : route === 'manual-review'
-                          ? 'Manual Review'
+                          ? 'Human Review'
                           : route === 'organization'
                             ? 'Organization / Team'
-                            : route.charAt(0).toUpperCase() + route.slice(1)}
+                            : route === 'sites'
+                              ? 'Websites'
+                              : route === 'site-overview'
+                                ? 'Website overview'
+                                : route === 'site-settings'
+                                  ? 'Website settings'
+                                  : route.charAt(0).toUpperCase() + route.slice(1)}
                     </h1>
                     <p>Keep every customer-facing page moving toward a better experience.</p>
                   </div>
-                  <a className="button-link" href="#sites">
-                    {sites.length ? 'Manage websites' : 'Add your first website'}
-                  </a>
+                  {!['sites', 'billing', 'organization'].includes(route) ? (
+                    <a className="button-link" href="#sites">
+                      {sites.length ? 'Manage websites' : 'Add your first website'}
+                    </a>
+                  ) : null}
                 </div>
                 {route === 'overview' ? <WorkspaceOverview data={dashboard} /> : null}
                 {route === 'overview' && !sites.length ? (
@@ -2563,7 +2573,7 @@ export function AccessPulseApp() {
                       <p>
                         A Checkout return page never changes entitlements by itself. AccessPulse
                         waits for verified Stripe subscription state. Downgrades do not delete
-                        Sites, findings, or evidence.
+                        websites, findings, or evidence.
                       </p>
                     </section>
                   ) : (
@@ -2646,11 +2656,11 @@ export function AccessPulseApp() {
                     aria-labelledby="sites-title"
                   >
                     <div>
-                      <p className="eyebrow">Sites</p>
+                      <p className="eyebrow">Websites</p>
                       <h2 id="sites-title">
                         {sites.length === 0
                           ? 'Add your first site'
-                          : `${sites.length} ${sites.length === 1 ? 'site' : 'sites'}`}
+                          : `${sites.length} ${sites.length === 1 ? 'website' : 'websites'}`}
                       </h2>
                       {canManageWorkspace && route === 'sites' ? (
                         <form className="site-form" onSubmit={(event) => void createSite(event)}>
@@ -2737,7 +2747,6 @@ export function AccessPulseApp() {
                 ) : null}
                 {selectedSite &&
                 [
-                  'sites',
                   'scans',
                   'issues',
                   'manual-review',
@@ -2796,7 +2805,7 @@ export function AccessPulseApp() {
                         </a>
                       ))}
                     </nav>
-                    {['sites', 'site-overview', 'site-settings'].includes(route) ? (
+                    {['site-overview', 'site-settings'].includes(route) ? (
                       <>
                         <div id="site-overview" />
                         <dl>
@@ -3090,11 +3099,15 @@ export function AccessPulseApp() {
                               {latestScanDetail.pages.flatMap((page) =>
                                 (page.occurrences ?? []).map((occurrence) => (
                                   <li key={occurrence.id}>
-                                    <strong>{occurrence.issue.axeRuleId}</strong>
-                                    <span>{occurrence.issue.title}</span>
+                                    <strong>{issueGuidance(occurrence.issue).title}</strong>
                                     <small>
-                                      {occurrence.impact} · {page.finalUrl}
+                                      {occurrence.impact} impact · {page.normalizedRoute}
                                     </small>
+                                    <details>
+                                      <summary>Technical details</summary>
+                                      <code>{occurrence.issue.axeRuleId}</code>
+                                      <span>{occurrence.issue.title}</span>
+                                    </details>
                                   </li>
                                 )),
                               )}
@@ -3605,7 +3618,7 @@ export function AccessPulseApp() {
                       >
                         <div>
                           <p className="eyebrow">Human workflow</p>
-                          <h3 id="manual-review-title">Manual review checklist</h3>
+                          <h3 id="manual-review-title">Human review checklist</h3>
                           <p>
                             These checks require knowledgeable human evaluation and are never marked
                             pass or fail by axe-core. Completing them does not create a compliance
@@ -3696,7 +3709,7 @@ export function AccessPulseApp() {
                                           >
                                             {pendingAction === `manual-check:${check.id}`
                                               ? 'Saving…'
-                                              : 'Save manual review'}
+                                              : 'Save human review'}
                                           </button>
                                           {check.reviewedAt ? (
                                             <small>
@@ -3717,7 +3730,7 @@ export function AccessPulseApp() {
                             <span className="empty-state-icon" aria-hidden="true">
                               <AppIcon name="review" />
                             </span>
-                            <strong>No manual review has been loaded yet</strong>
+                            <strong>No human review has been loaded yet</strong>
                             <p>
                               Select a Site to load its human-review checklist. Automated findings
                               never complete these checks for you.
