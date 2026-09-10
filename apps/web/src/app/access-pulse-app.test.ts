@@ -89,7 +89,7 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
   it('provides a consistent premium shell and accessible destructive confirmations', () => {
     expect(source).toContain('Primary navigation');
     expect(source).toContain('Human Review');
-    expect(source).toContain('Organization / Team');
+    expect(source).toContain('Team & organization');
     expect(source).toContain('role="dialog"');
     expect(source).toContain('aria-modal="true"');
     expect(source).toContain('returnFocusRef');
@@ -155,5 +155,23 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain("pendingAction === 'billing-checkout'");
     expect(source).toContain('No other active sessions were found.');
     expect(source).not.toContain('Additional authenticator-based protection is planned');
+  });
+
+  it('provides comprehensive failure copy for worker security and contract errors', () => {
+    expect(source).toContain('NETWORK_PRIVATE_IP_BLOCKED');
+    expect(source).toContain('NETWORK_HOST_PROHIBITED');
+    expect(source).toContain('NETWORK_INVALID_HOST');
+    expect(source).toContain('SITE_ARCHIVED');
+    expect(source).toContain('JOB_CONTRACT_MISMATCH');
+    expect(source).toContain('WORKER_INTERNAL_ERROR');
+  });
+
+  it('guards polling against overlapping requests, background thrash, and stale form values', () => {
+    expect(source).toContain('isRefreshingScansRef');
+    expect(source).toContain('latestScanDetailRef');
+    expect(source).toContain("document.visibilityState === 'hidden'");
+    expect(source).toContain('key={selectedSite.id}');
+    expect(source).toContain('Website management');
+    expect(source).toContain('Archiving and lifecycle settings for this website are available');
   });
 });

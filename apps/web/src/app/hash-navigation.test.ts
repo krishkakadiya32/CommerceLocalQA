@@ -148,9 +148,9 @@ function expectWorkspace(route: keyof typeof workspaceRoutes) {
   expect(renderer!.root.findByProps({ id: 'dashboard-title' }).children).toEqual([
     route === 'overview' ? organization.name : workspaceRoutes[route],
   ]);
-  expect(
-    renderer!.root.findAllByProps({ 'aria-label': 'Workspace priorities' }),
-  ).toHaveLength(route === 'overview' ? 1 : 0);
+  expect(renderer!.root.findAllByProps({ 'aria-label': 'Workspace priorities' })).toHaveLength(
+    route === 'overview' ? 1 : 0,
+  );
   expect(renderer!.root.findAllByProps({ id: 'billing' })).toHaveLength(
     route === 'billing' ? 1 : 0,
   );
@@ -171,7 +171,7 @@ describe('workspace hash navigation', () => {
     const open = vi.fn(() => popup);
     Object.assign(browser, { open });
     await clickButton(
-      renderer!.root.findByProps({ 'aria-label': 'Organization sites' }).findByType('button'),
+      renderer!.root.findByProps({ 'aria-label': 'Organization websites' }).findByType('button'),
     );
     await clickButton(
       renderer!.root
@@ -238,10 +238,10 @@ describe('workspace hash navigation', () => {
   });
 
   it.each(['scans', 'issues', 'manual-review', 'evidence'] as const)(
-    'opens the selected Site’s %s without leaking other sections',
+    'opens the selected website’s %s without leaking other sections',
     async (route) => {
       await renderAt(`#${route}`);
-      const list = renderer!.root.findByProps({ 'aria-label': 'Organization sites' });
+      const list = renderer!.root.findByProps({ 'aria-label': 'Organization websites' });
       await clickButton(list.findByType('button'));
       expectWorkspace(route);
       expect(renderer!.root.findAllByProps({ id: route })).toHaveLength(1);

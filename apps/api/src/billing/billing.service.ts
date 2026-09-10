@@ -121,9 +121,9 @@ export class BillingService {
       hasBillingCustomer: Boolean(subscription),
       checkoutAvailable: Boolean(
         this.environment.STRIPE_SECRET_KEY &&
-          this.environment.STRIPE_PRICE_STARTER &&
-          this.environment.STRIPE_PRICE_GROWTH &&
-          this.environment.STRIPE_PRICE_AGENCY,
+        this.environment.STRIPE_PRICE_STARTER &&
+        this.environment.STRIPE_PRICE_GROWTH &&
+        this.environment.STRIPE_PRICE_AGENCY,
       ),
       entitlements: plan.entitlements,
       availablePlans: Object.values(PLAN_CATALOG)

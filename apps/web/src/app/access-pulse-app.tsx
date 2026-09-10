@@ -10,12 +10,106 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useHashRoute } from './use-hash-route';
+import { useHashRoute, type AppRoute } from './use-hash-route';
 import { issueGuidance } from './issue-guidance';
 import { WorkspaceOverview } from './workspace-overview';
 import { TeamPanel } from './team-panel';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+
+interface WorkspacePageCopy {
+  eyebrow: string;
+  title: string;
+  description: string;
+  action?: string;
+}
+
+function workspacePageCopy(
+  route: AppRoute,
+  organizationName: string,
+  hasWebsites: boolean,
+): WorkspacePageCopy {
+  switch (route) {
+    case 'overview':
+      return {
+        eyebrow: 'Home',
+        title: organizationName,
+        description: 'See what needs attention and take the next useful action.',
+        action: hasWebsites ? 'View websites' : 'Add your first website',
+      };
+    case 'sites':
+      return {
+        eyebrow: 'Portfolio',
+        title: 'Websites',
+        description: 'Add, verify, and open the websites your team monitors.',
+      };
+    case 'scans':
+      return {
+        eyebrow: 'Website monitoring',
+        title: 'Scans',
+        description: 'Run a bounded scan and understand exactly what it covered.',
+        action: 'All websites',
+      };
+    case 'issues':
+      return {
+        eyebrow: 'Remediation',
+        title: 'Issues',
+        description: 'Prioritize the barriers that matter most, fix them, and confirm the result.',
+        action: 'All websites',
+      };
+    case 'manual-review':
+      return {
+        eyebrow: 'Human testing',
+        title: 'Human Review',
+        description: 'Complete the checks that automated tools cannot decide reliably.',
+        action: 'All websites',
+      };
+    case 'evidence':
+      return {
+        eyebrow: 'Private evidence',
+        title: 'Evidence',
+        description: 'Review retained screenshots from the latest website scan.',
+        action: 'All websites',
+      };
+    case 'billing':
+      return {
+        eyebrow: 'Plan & usage',
+        title: 'Billing',
+        description: 'Understand your current limits and verified subscription state.',
+      };
+    case 'organization':
+      return {
+        eyebrow: 'Workspace settings',
+        title: 'Team & organization',
+        description: 'Manage access and keep each customer workspace safely separated.',
+      };
+    case 'site-overview':
+      return {
+        eyebrow: 'Website',
+        title: 'Website overview',
+        description: 'See ownership, monitoring status, and the next step for this website.',
+        action: 'All websites',
+      };
+    case 'site-settings':
+      return {
+        eyebrow: 'Website',
+        title: 'Website settings',
+        description: 'Manage this website’s name, verification, and monitoring lifecycle.',
+        action: 'All websites',
+      };
+    default:
+      return {
+        eyebrow: 'AccessPulse',
+        title: 'Workspace',
+        description: 'Monitor accessibility work with clear evidence and human review.',
+      };
+  }
+}
+
+function humanizeCategory(value: string): string {
+  const words = value.replaceAll('-', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 interface OrganizationSummary {
   role: 'owner' | 'admin' | 'member';
@@ -157,6 +251,13 @@ const SCAN_FAILURE_COPY: Record<string, string> = {
   BROWSER_FAILURE: 'The browser could not complete this scan.',
   AXE_EXECUTION_FAILED: 'Automated accessibility analysis could not complete on a page.',
   NETWORK_DNS_LOOKUP_FAILED: 'The public website address could not be resolved.',
+  NETWORK_PRIVATE_IP_BLOCKED: 'The address resolved to a private or restricted network.',
+  NETWORK_HOST_PROHIBITED: 'The destination host is prohibited by the network safety policy.',
+  NETWORK_INVALID_HOST: 'The website address could not be validated safely.',
+  NETWORK_UNSUPPORTED_PROTOCOL: 'Only HTTP and HTTPS protocols are supported.',
+  SITE_ARCHIVED: 'The website was archived while a scan was pending.',
+  JOB_CONTRACT_MISMATCH: 'The scan configuration changed before processing began.',
+  WORKER_INTERNAL_ERROR: 'The worker encountered an unexpected internal error.',
 };
 
 function scanFailureCopy(code: string | null): string | null {
@@ -416,7 +517,7 @@ function CommerceMonitoringScene() {
               <AppIcon name="overview" /> Overview
             </span>
             <span>
-              <AppIcon name="sites" /> Sites
+              <AppIcon name="sites" /> Websites
             </span>
             <span>
               <AppIcon name="issues" /> Issues
@@ -437,7 +538,7 @@ function CommerceMonitoringScene() {
               <div>
                 <AppIcon name="sites" />
                 <span>
-                  <small>Site control</small>
+                  <small>Website ownership</small>
                   <strong>Ownership verified</strong>
                 </span>
               </div>
@@ -688,7 +789,9 @@ export function AccessPulseApp() {
   const [scanTotal, setScanTotal] = useState(0);
   const [scanPage, setScanPage] = useState(1);
   const [latestScanDetail, setLatestScanDetail] = useState<ScanPayload | null>(null);
+  const latestScanDetailRef = useRef<ScanPayload | null>(null);
   const viewedScanIdRef = useRef<string | null>(null);
+  const isRefreshingScansRef = useRef(false);
   const [issues, setIssues] = useState<IssuePayload[]>([]);
   const [issueTotal, setIssueTotal] = useState(0);
   const [issuePage, setIssuePage] = useState(1);
@@ -773,6 +876,7 @@ export function AccessPulseApp() {
     setIssues([]);
     setManualChecks(null);
     setLatestScanDetail(null);
+    latestScanDetailRef.current = null;
     viewedScanIdRef.current = null;
     scanIdempotencyKey.current = null;
     try {
@@ -803,6 +907,12 @@ export function AccessPulseApp() {
       setSites([]);
       setSelectedSite(null);
       setScans([]);
+      setIssues([]);
+      setSiteDashboard(null);
+      setManualChecks(null);
+      setLatestScanDetail(null);
+      latestScanDetailRef.current = null;
+      setSelectedIssue(null);
       return;
     }
     if (!payload.activeOrganizationId) {
@@ -811,6 +921,12 @@ export function AccessPulseApp() {
       setSites([]);
       setSelectedSite(null);
       setScans([]);
+      setIssues([]);
+      setSiteDashboard(null);
+      setManualChecks(null);
+      setLatestScanDetail(null);
+      latestScanDetailRef.current = null;
+      setSelectedIssue(null);
       return;
     }
     const [nextDashboard, sites, nextBilling] = await Promise.all([
@@ -897,23 +1013,38 @@ export function AccessPulseApp() {
   }, [accountView, loadAccount, session]);
 
   const refreshScans = useCallback(async (siteId: string, page = 1) => {
-    const history = await apiRequest<ScanListPayload>(
-      `/v1/sites/${siteId}/scans?page=${page}&limit=20`,
-    );
-    if (selectedSiteIdRef.current !== siteId) return;
-    setScans(history.items);
-    setScanTotal(history.total);
-    const latest = history.items[0];
-    if (
-      latest &&
-      (latest.status === 'completed' || latest.status === 'partial' || latest.status === 'failed')
-    ) {
-      const detail = await apiRequest<ScanPayload>(
-        `/v1/scans/${viewedScanIdRef.current ?? latest.id}`,
+    if (isRefreshingScansRef.current) return;
+    isRefreshingScansRef.current = true;
+    try {
+      const history = await apiRequest<ScanListPayload>(
+        `/v1/sites/${siteId}/scans?page=${page}&limit=20`,
       );
-      if (selectedSiteIdRef.current === siteId) setLatestScanDetail(detail);
-    } else {
-      setLatestScanDetail(null);
+      if (selectedSiteIdRef.current !== siteId) return;
+      setScans(history.items);
+      setScanTotal(history.total);
+      const targetScanId =
+        viewedScanIdRef.current ??
+        history.items.find((s) => ['completed', 'partial', 'failed'].includes(s.status))?.id ??
+        null;
+      if (!targetScanId) {
+        latestScanDetailRef.current = null;
+        setLatestScanDetail(null);
+        return;
+      }
+      const currentDetail = latestScanDetailRef.current;
+      if (
+        currentDetail?.id === targetScanId &&
+        ['completed', 'partial', 'failed', 'cancelled'].includes(currentDetail.status)
+      ) {
+        return;
+      }
+      const detail = await apiRequest<ScanPayload>(`/v1/scans/${targetScanId}`);
+      if (selectedSiteIdRef.current === siteId) {
+        latestScanDetailRef.current = detail;
+        setLatestScanDetail(detail);
+      }
+    } finally {
+      isRefreshingScansRef.current = false;
     }
   }, []);
 
@@ -974,6 +1105,7 @@ export function AccessPulseApp() {
     if (!selectedSite) {
       setScans([]);
       setLatestScanDetail(null);
+      latestScanDetailRef.current = null;
       setIssues([]);
       setSiteDashboard(null);
       setManualChecks(null);
@@ -1000,6 +1132,7 @@ export function AccessPulseApp() {
       if (selectedSiteIdRef.current === selectedSite.id) setSiteDashboard(null);
     });
     const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void refreshScans(selectedSite.id, scanPage).catch(() => undefined);
     }, 2_000);
     return () => window.clearInterval(interval);
@@ -1262,6 +1395,7 @@ export function AccessPulseApp() {
     try {
       const scan = await apiRequest<ScanPayload>(`/v1/scans/${scanId}`);
       if (selectedSiteIdRef.current === siteId && viewedScanIdRef.current === scanId) {
+        latestScanDetailRef.current = scan;
         setLatestScanDetail(scan);
       }
     } catch (caught) {
@@ -1379,6 +1513,17 @@ export function AccessPulseApp() {
     setSites([]);
     setSelectedSite(null);
     setScans([]);
+    setIssues([]);
+    setSiteDashboard(null);
+    setManualChecks(null);
+    setLatestScanDetail(null);
+    latestScanDetailRef.current = null;
+    setSelectedIssue(null);
+    setProfile(null);
+    setAccountSessions([]);
+    setChallenge(null);
+    selectedSiteIdRef.current = null;
+    viewedScanIdRef.current = null;
   }
 
   async function startCheckout(plan: 'starter' | 'growth' | 'agency'): Promise<void> {
@@ -1420,7 +1565,7 @@ export function AccessPulseApp() {
       kind: 'erase-organization',
       title: 'Permanently erase organization data?',
       description:
-        'This permanently removes the active organization’s Sites, scans, findings, reviews, and stored screenshots. This action cannot be undone.',
+        'This permanently removes the active organization’s websites, scans, findings, reviews, and stored screenshots. This action cannot be undone.',
     });
   }
 
@@ -1435,6 +1580,12 @@ export function AccessPulseApp() {
       setSites([]);
       setScans([]);
       setIssues([]);
+      setSiteDashboard(null);
+      setManualChecks(null);
+      setLatestScanDetail(null);
+      latestScanDetailRef.current = null;
+      setSelectedIssue(null);
+      navigate('overview');
       await refreshSession();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Organization erasure failed.');
@@ -1458,7 +1609,7 @@ export function AccessPulseApp() {
       await refreshSession();
       setSelectedSite(site);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Site creation failed.');
+      setError(caught instanceof Error ? caught.message : 'Website creation failed.');
     } finally {
       finishAction('create-site');
     }
@@ -1478,7 +1629,7 @@ export function AccessPulseApp() {
       await refreshSession();
       setSelectedSite(site);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Site update failed.');
+      setError(caught instanceof Error ? caught.message : 'Website update failed.');
     } finally {
       finishAction('update-site');
     }
@@ -1525,7 +1676,7 @@ export function AccessPulseApp() {
       kind: 'archive-site',
       title: `Archive ${selectedSite.name}?`,
       description:
-        'New scans will stop for this Site. Existing scan history, findings, and evidence will be retained.',
+        'New scans will stop for this website. Existing scan history, findings, and evidence will be retained.',
     });
   }
 
@@ -1537,9 +1688,10 @@ export function AccessPulseApp() {
       setSelectedSite(null);
       setChallenge(null);
       setVerificationMessage(null);
+      navigate('sites');
       await refreshSession();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Site archival failed.');
+      setError(caught instanceof Error ? caught.message : 'Website archival failed.');
     }
   }
 
@@ -1992,7 +2144,10 @@ export function AccessPulseApp() {
                     <p>Your name is shown to members of your organizations.</p>
                   </div>
                 </div>
-                <form onSubmit={(event) => void submitProfile(event)}>
+                <form
+                  key={`${profile.id}:${profile.displayName ?? ''}`}
+                  onSubmit={(event) => void submitProfile(event)}
+                >
                   <label>
                     Display name
                     <input
@@ -2156,6 +2311,24 @@ export function AccessPulseApp() {
     );
   }
 
+  const pageCopy = dashboard
+    ? workspacePageCopy(route, dashboard.organization.name, sites.length > 0)
+    : null;
+  const pageHeading = pageCopy ? (
+    <div className="page-heading" id={route === 'overview' ? 'overview' : undefined}>
+      <div>
+        <p className="eyebrow">{pageCopy.eyebrow}</p>
+        <h1 id="dashboard-title">{pageCopy.title}</h1>
+        <p>{pageCopy.description}</p>
+      </div>
+      {pageCopy.action ? (
+        <a className="button-link" href="#sites">
+          {pageCopy.action}
+        </a>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <main className="app-shell">
       <a className="skip-link" href="#workspace-content">
@@ -2172,6 +2345,7 @@ export function AccessPulseApp() {
           <nav className="primary-nav" aria-label="Primary navigation">
             <a
               href="#overview"
+              data-mobile-label="Home"
               aria-label="Overview"
               aria-current={route === 'overview' ? 'page' : undefined}
             >
@@ -2180,6 +2354,7 @@ export function AccessPulseApp() {
             </a>
             <a
               href="#sites"
+              data-mobile-label="Websites"
               aria-label="Websites"
               aria-current={
                 ['sites', 'site-overview', 'site-settings'].includes(route) ? 'page' : undefined
@@ -2188,8 +2363,10 @@ export function AccessPulseApp() {
               <AppIcon name="sites" />
               <span>Websites</span>
             </a>
+            <span className="nav-section-label">Monitor</span>
             <a
               href="#scans"
+              data-mobile-hidden="true"
               aria-label="Scans"
               aria-current={route === 'scans' ? 'page' : undefined}
             >
@@ -2198,6 +2375,7 @@ export function AccessPulseApp() {
             </a>
             <a
               href="#issues"
+              data-mobile-label="Issues"
               aria-label="Issues"
               aria-current={route === 'issues' ? 'page' : undefined}
             >
@@ -2206,6 +2384,7 @@ export function AccessPulseApp() {
             </a>
             <a
               href="#manual-review"
+              data-mobile-label="Review"
               aria-label="Human Review"
               aria-current={route === 'manual-review' ? 'page' : undefined}
             >
@@ -2214,14 +2393,17 @@ export function AccessPulseApp() {
             </a>
             <a
               href="#evidence"
+              data-mobile-hidden="true"
               aria-label="Evidence"
               aria-current={route === 'evidence' ? 'page' : undefined}
             >
               <AppIcon name="evidence" />
               <span>Evidence</span>
             </a>
+            <span className="nav-section-label">Manage</span>
             <a
               href="#billing"
+              data-mobile-hidden="true"
               aria-label="Billing"
               aria-current={route === 'billing' ? 'page' : undefined}
             >
@@ -2230,11 +2412,12 @@ export function AccessPulseApp() {
             </a>
             <a
               href="#organization"
-              aria-label="Organization / Team"
+              data-mobile-label="Team"
+              aria-label="Team & organization"
               aria-current={route === 'organization' ? 'page' : undefined}
             >
               <AppIcon name="organization" />
-              <span>Organization / Team</span>
+              <span>Team & organization</span>
             </a>
           </nav>
           <div className="sidebar-context">
@@ -2274,7 +2457,7 @@ export function AccessPulseApp() {
               <button type="button" onClick={() => navigate('security')}>
                 Security
               </button>
-              <a href="#organization">Organization</a>
+              <a href="#organization">Team &amp; organization</a>
               <a href="#billing">Billing</a>
               <button type="button" onClick={() => void signOut()}>
                 Sign out
@@ -2313,6 +2496,16 @@ export function AccessPulseApp() {
                 {error}
               </p>
             ) : null}
+            {!dashboard ? (
+              <div className="page-heading">
+                <div>
+                  <p className="eyebrow">Workspace setup</p>
+                  <h1 id="dashboard-title">Create your first organization</h1>
+                  <p>Keep each business or customer safely separated from the start.</p>
+                </div>
+              </div>
+            ) : null}
+            {dashboard && route === 'organization' ? pageHeading : null}
             {route === 'organization' || !dashboard ? (
               <section className="sites-panel" id="organization" aria-label="Organization settings">
                 <h2>Your organizations</h2>
@@ -2371,6 +2564,13 @@ export function AccessPulseApp() {
                     {organizationCreating ? 'Creating organization…' : 'Create organization'}
                   </button>
                 </form>
+                {dashboard ? (
+                  <nav className="settings-links" aria-label="Related account settings">
+                    <a href="#billing">Plan &amp; billing</a>
+                    <a href="#profile">My profile</a>
+                    <a href="#security">Security</a>
+                  </nav>
+                ) : null}
                 {activeRole === 'owner' ? (
                   <details className="danger-zone">
                     <summary>Delete organization data</summary>
@@ -2391,32 +2591,7 @@ export function AccessPulseApp() {
             ) : null}
             {dashboard ? (
               <>
-                <div className="page-heading" id={route === 'overview' ? 'overview' : undefined}>
-                  <div>
-                    <p className="eyebrow">Your accessibility workspace</p>
-                    <h1 id="dashboard-title">
-                      {route === 'overview'
-                        ? dashboard.organization.name
-                        : route === 'manual-review'
-                          ? 'Human Review'
-                          : route === 'organization'
-                            ? 'Organization / Team'
-                            : route === 'sites'
-                              ? 'Websites'
-                              : route === 'site-overview'
-                                ? 'Website overview'
-                                : route === 'site-settings'
-                                  ? 'Website settings'
-                                  : route.charAt(0).toUpperCase() + route.slice(1)}
-                    </h1>
-                    <p>Keep every customer-facing page moving toward a better experience.</p>
-                  </div>
-                  {!['sites', 'billing', 'organization'].includes(route) ? (
-                    <a className="button-link" href="#sites">
-                      {sites.length ? 'Manage websites' : 'Add your first website'}
-                    </a>
-                  ) : null}
-                </div>
+                {route !== 'organization' ? pageHeading : null}
                 {route === 'overview' ? <WorkspaceOverview data={dashboard} /> : null}
                 {route === 'overview' && !sites.length ? (
                   <section className="getting-started" aria-labelledby="getting-started-title">
@@ -2506,7 +2681,7 @@ export function AccessPulseApp() {
                       ) : null}
                       <dl className="metric-grid" aria-label="Plan usage and server limits">
                         <div>
-                          <dt>Active Sites</dt>
+                          <dt>Active websites</dt>
                           <dd>
                             {billing.usage.sites} / {billing.entitlements.maximumSites}
                           </dd>
@@ -2523,13 +2698,17 @@ export function AccessPulseApp() {
                           <dd>{billing.entitlements.maximumPages}</dd>
                         </div>
                         <div>
-                          <dt>Retained screenshot evidence</dt>
+                          <dt>Screenshot storage</dt>
                           <dd>
-                            {(billing.usage.retainedArtifactBytes / 1_048_576).toFixed(1)} /{' '}
-                            {(
-                              billing.entitlements.artifactOrganizationQuotaBytes / 1_048_576
-                            ).toFixed(0)}{' '}
-                            MiB · {billing.entitlements.artifactRetentionDays} days
+                            {(billing.usage.retainedArtifactBytes / 1_048_576).toFixed(1)} MiB
+                            <small>
+                              {' '}
+                              of{' '}
+                              {(
+                                billing.entitlements.artifactOrganizationQuotaBytes / 1_048_576
+                              ).toFixed(0)}{' '}
+                              MiB · retained {billing.entitlements.artifactRetentionDays} days
+                            </small>
                           </dd>
                         </div>
                       </dl>
@@ -2539,7 +2718,7 @@ export function AccessPulseApp() {
                             <li key={plan.key}>
                               <strong>{plan.name}</strong>
                               <span>
-                                {plan.entitlements.maximumSites} Sites ·{' '}
+                                {plan.entitlements.maximumSites} websites ·{' '}
                                 {plan.entitlements.maximumScansPerPeriod} scans per UTC month ·{' '}
                                 {plan.entitlements.maximumPages} pages per scan ·{' '}
                                 {plan.entitlements.artifactRetentionDays}-day evidence retention
@@ -2659,13 +2838,13 @@ export function AccessPulseApp() {
                       <p className="eyebrow">Websites</p>
                       <h2 id="sites-title">
                         {sites.length === 0
-                          ? 'Add your first site'
+                          ? 'Add your first website'
                           : `${sites.length} ${sites.length === 1 ? 'website' : 'websites'}`}
                       </h2>
                       {canManageWorkspace && route === 'sites' ? (
                         <form className="site-form" onSubmit={(event) => void createSite(event)}>
                           <label>
-                            Site name
+                            Website name
                             <input
                               name="name"
                               required
@@ -2685,14 +2864,14 @@ export function AccessPulseApp() {
                             />
                           </label>
                           <button type="submit" disabled={pendingAction === 'create-site'}>
-                            {pendingAction === 'create-site' ? 'Adding site…' : 'Add site'}
+                            {pendingAction === 'create-site' ? 'Adding website…' : 'Add website'}
                           </button>
                         </form>
                       ) : null}
                     </div>
                     {sites.length === 0 ? (
                       <div className="empty-state compact-empty">
-                        <strong>No sites yet</strong>
+                        <strong>No websites yet</strong>
                         <p>
                           Add a public website to establish ownership, create a monitoring baseline,
                           and begin tracking fixes and regressions.
@@ -2708,7 +2887,7 @@ export function AccessPulseApp() {
                         </ol>
                       </div>
                     ) : (
-                      <ul className="site-list" aria-label="Organization sites">
+                      <ul className="site-list" aria-label="Organization websites">
                         {sites.map((site) => (
                           <li key={site.id}>
                             <button
@@ -2735,9 +2914,14 @@ export function AccessPulseApp() {
                                   </>
                                 ) : null}
                               </span>
-                              <StatusBadge
-                                value={site.status === 'active' ? 'verified' : site.status}
-                              />
+                              <span className="site-row-meta">
+                                <StatusBadge
+                                  value={site.status === 'active' ? 'verified' : site.status}
+                                />
+                                <span className="site-row-action">
+                                  Open website <span aria-hidden="true">→</span>
+                                </span>
+                              </span>
                             </button>
                           </li>
                         ))}
@@ -2757,7 +2941,7 @@ export function AccessPulseApp() {
                   <section className="site-detail" aria-labelledby="site-detail-title">
                     <div className="site-hero">
                       <div>
-                        <p className="eyebrow">Site workspace</p>
+                        <p className="eyebrow">Website workspace</p>
                         <h2 id="site-detail-title">{selectedSite.name}</h2>
                         <a href={selectedSite.origin} target="_blank" rel="noreferrer">
                           {selectedSite.origin}
@@ -2785,7 +2969,7 @@ export function AccessPulseApp() {
                         </select>
                       </label>
                     ) : null}
-                    <nav className="section-tabs sticky-tabs" aria-label="Site detail sections">
+                    <nav className="section-tabs sticky-tabs" aria-label="Website sections">
                       {(
                         [
                           ['site-overview', 'Overview'],
@@ -2845,7 +3029,7 @@ export function AccessPulseApp() {
                         {siteDashboard ? (
                           <div
                             className="metric-grid compact-metrics"
-                            aria-label="Site health summary"
+                            aria-label="Website health summary"
                           >
                             <article>
                               <strong>{siteDashboard.issues.open}</strong>
@@ -2875,11 +3059,13 @@ export function AccessPulseApp() {
                         {canManageWorkspace && route === 'site-settings' ? (
                           <form
                             className="inline-form"
+                            key={selectedSite.id}
                             onSubmit={(event) => void updateSite(event)}
                           >
                             <label>
                               Display name
                               <input
+                                key={selectedSite.id}
                                 name="name"
                                 defaultValue={selectedSite.name}
                                 required
@@ -3155,8 +3341,9 @@ export function AccessPulseApp() {
                             </ul>
                             {latestScanDetail._count.occurrences === 0 ? (
                               <p>
-                                0 automated issues were found in this scan. This does not mean the
-                                Site has no accessibility issues; human evaluation remains required.
+                                0 automated issues were found in this scan. This does not prove the
+                                website is accessible; knowledgeable human evaluation remains
+                                required.
                               </p>
                             ) : null}
                           </section>
@@ -3388,7 +3575,8 @@ export function AccessPulseApp() {
                                       </span>
                                       <small>
                                         <StatusBadge value={issue.status} /> ·{' '}
-                                        {issue._count?.occurrences ?? 0} recorded occurrences
+                                        {issue._count?.occurrences ?? 0} recorded occurrence
+                                        {(issue._count?.occurrences ?? 0) === 1 ? '' : 's'}
                                       </small>
                                     </span>
                                     <button
@@ -3657,7 +3845,7 @@ export function AccessPulseApp() {
                                 <details className="manual-group" key={category} open={index === 0}>
                                   <summary>
                                     <span>
-                                      <strong>{category}</strong>
+                                      <strong>{humanizeCategory(category)}</strong>
                                       <small>
                                         {checks.length} {checks.length === 1 ? 'check' : 'checks'}
                                       </small>
@@ -3678,6 +3866,7 @@ export function AccessPulseApp() {
                                           <p>{check.guidance}</p>
                                         </div>
                                         <form
+                                          key={`${check.id}:${check.reviewedAt ?? 'pending'}:${check.status}`}
                                           onSubmit={(event) =>
                                             void updateManualCheck(event, check.id)
                                           }
@@ -3732,44 +3921,49 @@ export function AccessPulseApp() {
                             </span>
                             <strong>No human review has been loaded yet</strong>
                             <p>
-                              Select a Site to load its human-review checklist. Automated findings
-                              never complete these checks for you.
+                              Select a website to load its human-review checklist. Automated
+                              findings never complete these checks for you.
                             </p>
                           </div>
                         )}
                       </div>
                     ) : null}
-                    {canManageWorkspace && route === 'site-settings' ? (
-                      <section className="danger-zone" id="site-settings">
-                        <div>
-                          <p className="eyebrow">Site settings</p>
-                          <h3>Archive this Site</h3>
-                          <p>
-                            Stop future monitoring while retaining existing scan history and
-                            evidence.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          className="danger-button"
-                          onClick={() => void archiveSite()}
-                        >
-                          Archive site
-                        </button>
-                      </section>
+                    {route === 'site-settings' ? (
+                      canManageWorkspace ? (
+                        <section className="danger-zone" id="site-settings">
+                          <div>
+                            <p className="eyebrow">Website settings</p>
+                            <h3>Archive this website</h3>
+                            <p>
+                              Stop future monitoring while retaining existing scan history and
+                              evidence.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="danger-button"
+                            onClick={() => void archiveSite()}
+                          >
+                            Archive website
+                          </button>
+                        </section>
+                      ) : (
+                        <section className="danger-zone" id="site-settings">
+                          <div>
+                            <p className="eyebrow">Website settings</p>
+                            <h3>Website management</h3>
+                            <p>
+                              Archiving and lifecycle settings for this website are available to
+                              organization owners and administrators.
+                            </p>
+                          </div>
+                        </section>
+                      )
                     ) : null}
                   </section>
                 ) : null}
               </>
-            ) : (
-              <div className="empty-state">
-                <p className="eyebrow">Your workspace</p>
-                <h1 id="dashboard-title">Create your first organization</h1>
-                <p>
-                  Organizations separate customers, memberships, sites, scan history, and evidence.
-                </p>
-              </div>
-            )}
+            ) : null}
           </section>
         </div>
       </div>

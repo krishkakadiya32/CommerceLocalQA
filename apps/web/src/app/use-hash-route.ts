@@ -10,7 +10,7 @@ export const workspaceRoutes = {
   'manual-review': 'Human Review',
   evidence: 'Evidence',
   billing: 'Billing',
-  organization: 'Organization / Team',
+  organization: 'Team & organization',
 } as const;
 
 export type WorkspaceRoute = keyof typeof workspaceRoutes;

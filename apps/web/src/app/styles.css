@@ -1234,6 +1234,14 @@ code {
   display: grid;
   gap: 0.2rem;
 }
+.nav-section-label {
+  color: #70877c;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  margin: 0.9rem 0.7rem 0.25rem;
+  text-transform: uppercase;
+}
 .primary-nav a {
   align-items: center;
   border-radius: 8px;
@@ -1676,6 +1684,14 @@ code {
   font-size: 0.78rem;
   font-weight: 650;
 }
+.metric-grid dd small {
+  color: var(--text-muted);
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
 .metric-grid .metric-warning {
   border-color: #e3cf91;
 }
@@ -1881,6 +1897,18 @@ code {
 }
 .site-row small {
   font-weight: 500;
+}
+.site-row-meta {
+  align-items: flex-end;
+  display: grid;
+  flex: 0 0 auto;
+  gap: 0.55rem;
+  justify-items: end;
+}
+.site-row-action {
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 800;
 }
 
 .status {
@@ -3397,12 +3425,24 @@ dd {
   }
   .primary-nav {
     display: grid;
-    grid-template-columns: repeat(8, minmax(44px, 1fr));
-    overflow-x: auto;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    overflow-x: visible;
     width: 100%;
   }
+  .primary-nav a[data-mobile-hidden='true'],
+  .primary-nav .nav-section-label {
+    display: none;
+  }
   .primary-nav a {
+    flex-direction: column;
+    gap: 0.15rem;
     min-height: 52px;
+  }
+  .primary-nav a[data-mobile-label]::after {
+    content: attr(data-mobile-label);
+    font-size: 0.58rem;
+    font-weight: 750;
+    line-height: 1;
   }
   .primary-nav .app-icon {
     height: 20px;
@@ -3682,6 +3722,18 @@ dd {
 .organization-create-form button {
   justify-self: start;
 }
+.settings-links {
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+}
+.settings-links a {
+  font-size: 0.85rem;
+  font-weight: 750;
+}
 .team-panel {
   margin-block: 2rem;
 }
@@ -3816,7 +3868,11 @@ dd {
 }
 @media (max-width: 620px) {
   .site-row {
+    align-items: flex-start;
     flex-wrap: wrap;
+  }
+  .site-row-meta {
+    margin-left: auto;
   }
   .primary-nav {
     min-width: 0;
