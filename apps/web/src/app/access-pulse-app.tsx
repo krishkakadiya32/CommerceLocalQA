@@ -111,6 +111,33 @@ function humanizeCategory(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+function formatUtcDateTime(value: string | number | Date | null | undefined): string {
+  if (!value) return '—';
+  const date = typeof value === 'object' && value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+}
+
+function formatUtcDate(value: string | number | Date | null | undefined): string {
+  if (!value) return '—';
+  const date = typeof value === 'object' && value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 interface OrganizationSummary {
   role: 'owner' | 'admin' | 'member';
   organization: { id: string; name: string; slug: string };
@@ -226,7 +253,7 @@ const SCAN_STATUS_COPY: Record<ScanPayload['status'], string> = {
 function scanProgressCopy(scan: ScanPayload): string {
   if (scan.status === 'queued') return 'Your scan is next in line and will start shortly.';
   if (scan.status === 'running') {
-    return `${scan.pagesCompleted} of ${Math.max(scan.pagesDiscovered, scan.pagesAttempted, 1)} pages checked`;
+    return `${scan.pagesCompleted} of ${Math.max(scan.pagesDiscovered, scan.pagesAttempted ?? 0, 1)} pages checked`;
   }
   if (scan.status === 'partial')
     return 'The scan finished with partial coverage. Review the reason before relying on absence of findings.';
@@ -794,6 +821,7 @@ export function AccessPulseApp() {
   const isRefreshingScansRef = useRef(false);
   const [issues, setIssues] = useState<IssuePayload[]>([]);
   const [issueTotal, setIssueTotal] = useState(0);
+  const [unfilteredIssueTotal, setUnfilteredIssueTotal] = useState(0);
   const [issuePage, setIssuePage] = useState(1);
   const [selectedIssue, setSelectedIssue] = useState<IssuePayload | null>(null);
   const [siteDashboard, setSiteDashboard] = useState<SiteDashboardPayload | null>(null);
@@ -849,7 +877,9 @@ export function AccessPulseApp() {
     : [];
   const evidencePages =
     latestScanDetail?.pages?.filter((page) => (page.artifacts?.length ?? 0) > 0) ?? [];
-  const activeScan = scans.some((scan) => scan.status === 'queued' || scan.status === 'running');
+  const activeScan =
+    (dashboard?.scans.active ?? 0) > 0 ||
+    scans.some((scan) => scan.status === 'queued' || scan.status === 'running');
 
   function beginAction(action: string): boolean {
     if (pendingActionsRef.current.has(action)) return false;
@@ -874,6 +904,8 @@ export function AccessPulseApp() {
     setCopyConfirmed(false);
     setScans([]);
     setIssues([]);
+    setIssueTotal(0);
+    setUnfilteredIssueTotal(0);
     setManualChecks(null);
     setLatestScanDetail(null);
     latestScanDetailRef.current = null;
@@ -1072,6 +1104,9 @@ export function AccessPulseApp() {
       if (selectedSiteIdRef.current !== siteId) return;
       setIssues(payload.items);
       setIssueTotal(payload.total);
+      if (!status && !impact && !rule && !route && !search) {
+        setUnfilteredIssueTotal(payload.total);
+      }
     },
     [],
   );
@@ -2163,9 +2198,7 @@ export function AccessPulseApp() {
                 </form>
                 <p>
                   Account created{' '}
-                  <time dateTime={profile.createdAt}>
-                    {new Date(profile.createdAt).toLocaleDateString()}
-                  </time>
+                  <time dateTime={profile.createdAt}>{formatUtcDate(profile.createdAt)}</time>
                 </p>
               </section>
               <section className="card settings-card">
@@ -2267,9 +2300,7 @@ export function AccessPulseApp() {
                   {accountSessions.map((item) => (
                     <li key={item.id}>
                       {item.current ? 'Current session' : 'Other session'} · last active{' '}
-                      <time dateTime={item.lastUsedAt}>
-                        {new Date(item.lastUsedAt).toLocaleString()}
-                      </time>
+                      <time dateTime={item.lastUsedAt}>{formatUtcDateTime(item.lastUsedAt)}</time>
                     </li>
                   ))}
                 </ul>
@@ -2472,6 +2503,21 @@ export function AccessPulseApp() {
               <strong>{dashboard?.organization.name ?? 'Select an organization'}</strong>
             </div>
             <div className="topbar-actions">
+              {activeScan ? (
+                <a
+                  href="#scans"
+                  className="header-live-scan-badge"
+                  aria-label="Scan in progress, view scan details"
+                  title={
+                    selectedSite ? `Scan running for ${selectedSite.name}` : 'Scan in progress'
+                  }
+                >
+                  <span className="scan-live-pulse" aria-hidden="true" />
+                  <span className="header-live-scan-text">
+                    Scan running{selectedSite ? ` · ${selectedSite.name}` : ''}
+                  </span>
+                </a>
+              ) : null}
               {selectedSite?.status === 'active' ? <StatusBadge value="monitoring_ready" /> : null}
               <button
                 type="button"
@@ -2649,9 +2695,9 @@ export function AccessPulseApp() {
                           <p>
                             Billing status: <strong>{billing.status.replaceAll('_', ' ')}</strong>
                             {billing.cancelAtPeriodEnd
-                              ? ` · Cancels at the end of the current period (${new Date(
+                              ? ` · Cancels at the end of the current period (${formatUtcDate(
                                   billing.currentPeriodEnd,
-                                ).toLocaleDateString()})`
+                                )})`
                               : ''}
                           </p>
                         </div>
@@ -2685,6 +2731,13 @@ export function AccessPulseApp() {
                           <dd>
                             {billing.usage.sites} / {billing.entitlements.maximumSites}
                           </dd>
+                          <div className="metric-meter" aria-hidden="true">
+                            <span
+                              style={{
+                                width: `${Math.min(100, Math.round((billing.usage.sites / Math.max(1, billing.entitlements.maximumSites)) * 100))}%`,
+                              }}
+                            />
+                          </div>
                         </div>
                         <div>
                           <dt>Scans this UTC month</dt>
@@ -2692,6 +2745,13 @@ export function AccessPulseApp() {
                             {billing.usage.scansThisPeriod} /{' '}
                             {billing.entitlements.maximumScansPerPeriod}
                           </dd>
+                          <div className="metric-meter" aria-hidden="true">
+                            <span
+                              style={{
+                                width: `${Math.min(100, Math.round((billing.usage.scansThisPeriod / Math.max(1, billing.entitlements.maximumScansPerPeriod)) * 100))}%`,
+                              }}
+                            />
+                          </div>
                         </div>
                         <div>
                           <dt>Maximum pages per scan</dt>
@@ -2710,6 +2770,13 @@ export function AccessPulseApp() {
                               MiB · retained {billing.entitlements.artifactRetentionDays} days
                             </small>
                           </dd>
+                          <div className="metric-meter" aria-hidden="true">
+                            <span
+                              style={{
+                                width: `${Math.min(100, Math.round((billing.usage.retainedArtifactBytes / Math.max(1, billing.entitlements.artifactOrganizationQuotaBytes)) * 100))}%`,
+                              }}
+                            />
+                          </div>
                         </div>
                       </dl>
                       {billing.checkoutAvailable ? (
@@ -2718,10 +2785,11 @@ export function AccessPulseApp() {
                             <li key={plan.key}>
                               <strong>{plan.name}</strong>
                               <span>
-                                {plan.entitlements.maximumSites} websites ·{' '}
-                                {plan.entitlements.maximumScansPerPeriod} scans per UTC month ·{' '}
-                                {plan.entitlements.maximumPages} pages per scan ·{' '}
-                                {plan.entitlements.artifactRetentionDays}-day evidence retention
+                                {plan.entitlements?.maximumSites ?? '—'} websites ·{' '}
+                                {plan.entitlements?.maximumScansPerPeriod ?? '—'} scans per UTC
+                                month · {plan.entitlements?.maximumPages ?? '—'} pages per scan ·{' '}
+                                {plan.entitlements?.artifactRetentionDays ?? '—'}-day evidence
+                                retention
                               </span>
                               <button
                                 type="button"
@@ -2796,7 +2864,7 @@ export function AccessPulseApp() {
                           <li key={scan.id}>
                             <span>
                               <strong>{SCAN_STATUS_COPY[scan.status]}</strong>
-                              <small>{new Date(scan.createdAt).toLocaleString()}</small>
+                              <small>{formatUtcDateTime(scan.createdAt)}</small>
                             </span>
                             <small>
                               {scan.pagesCompleted}/{scan.pagesDiscovered} pages · {scan.newIssues}{' '}
@@ -2908,7 +2976,7 @@ export function AccessPulseApp() {
                                     </small>
                                     <small>
                                       {site.monitoring.latestScan
-                                        ? `${SCAN_STATUS_COPY[site.monitoring.latestScan.status]} · ${new Date(site.monitoring.latestScan.createdAt).toLocaleDateString()} · ${site.monitoring.latestScan.newIssues} new in last scan`
+                                        ? `${SCAN_STATUS_COPY[site.monitoring.latestScan.status]} · ${formatUtcDate(site.monitoring.latestScan.createdAt)} · ${site.monitoring.latestScan.newIssues} new in last scan`
                                         : 'Not scanned yet'}
                                     </small>
                                   </>
@@ -3013,17 +3081,17 @@ export function AccessPulseApp() {
                             <dt>Verification expires</dt>
                             <dd>
                               {selectedSite.verificationExpiresAt
-                                ? new Date(selectedSite.verificationExpiresAt).toLocaleString()
+                                ? formatUtcDateTime(selectedSite.verificationExpiresAt)
                                 : 'Not currently verified'}
                             </dd>
                           </div>
                           <div>
                             <dt>Created</dt>
-                            <dd>{new Date(selectedSite.createdAt).toLocaleString()}</dd>
+                            <dd>{formatUtcDateTime(selectedSite.createdAt)}</dd>
                           </div>
                           <div>
                             <dt>Updated</dt>
-                            <dd>{new Date(selectedSite.updatedAt).toLocaleString()}</dd>
+                            <dd>{formatUtcDateTime(selectedSite.updatedAt)}</dd>
                           </div>
                         </dl>
                         {siteDashboard ? (
@@ -3054,6 +3122,20 @@ export function AccessPulseApp() {
                               </strong>
                               <span>Manual checks reviewed</span>
                             </article>
+                          </div>
+                        ) : null}
+                        {selectedSite.status === 'active' && route === 'site-overview' ? (
+                          <div className="site-quick-actions" aria-label="Website quick actions">
+                            <a href="#scans" className="primary-button button-link">
+                              Run scan
+                            </a>
+                            <a href="#issues" className="secondary-button button-link">
+                              View problems ({siteDashboard?.issues.open ?? 0})
+                            </a>
+                            <a href="#manual-review" className="secondary-button button-link">
+                              Human review ({siteDashboard?.manualReview.reviewed ?? 0}/
+                              {siteDashboard?.manualReview.total ?? 0})
+                            </a>
                           </div>
                         ) : null}
                         {canManageWorkspace && route === 'site-settings' ? (
@@ -3141,7 +3223,7 @@ export function AccessPulseApp() {
                                 <p>
                                   Add this tag inside your homepage’s <code>&lt;head&gt;</code>.
                                   Then return here and choose “Check that it is live”. It expires on{' '}
-                                  {new Date(challenge.expiresAt).toLocaleString()}:
+                                  {formatUtcDateTime(challenge.expiresAt)}:
                                 </p>
                                 <code>{challenge.metaTag}</code>
                                 <button
@@ -3202,6 +3284,19 @@ export function AccessPulseApp() {
                             Current ownership verification is required before scans can be queued.
                           </p>
                         ) : null}
+                        {activeScan ? (
+                          <div className="scan-live-tracker" role="status" aria-live="polite">
+                            <div className="scan-live-pulse" aria-hidden="true" />
+                            <div>
+                              <strong>Automated crawl and analysis in progress</strong>
+                              <p>
+                                {scans[0]
+                                  ? scanProgressCopy(scans[0])
+                                  : 'Testing public pages on verified origin…'}
+                              </p>
+                            </div>
+                          </div>
+                        ) : null}
                         {scans.length === 0 ? (
                           <div className="empty-state compact-empty scan-empty">
                             <span className="empty-state-icon" aria-hidden="true">
@@ -3221,7 +3316,7 @@ export function AccessPulseApp() {
                                   <strong className={`status status-${scan.status}`}>
                                     {SCAN_STATUS_COPY[scan.status]}
                                   </strong>
-                                  <small>{new Date(scan.createdAt).toLocaleString()}</small>
+                                  <small>{formatUtcDateTime(scan.createdAt)}</small>
                                 </span>
                                 <span className="scan-progress-copy">{scanProgressCopy(scan)}</span>
                                 {scanFailureCopy(scan.errorCode) ? (
@@ -3321,7 +3416,7 @@ export function AccessPulseApp() {
                               </p>
                             ) : null}
                             <ul className="page-list">
-                              {latestScanDetail.pages.map((page) => (
+                              {(latestScanDetail.pages ?? []).map((page) => (
                                 <li key={page.id}>
                                   <code>{page.finalUrl}</code>
                                   <span>
@@ -3339,7 +3434,7 @@ export function AccessPulseApp() {
                                 </li>
                               ))}
                             </ul>
-                            {latestScanDetail._count.occurrences === 0 ? (
+                            {(latestScanDetail._count?.occurrences ?? 0) === 0 ? (
                               <p>
                                 0 automated issues were found in this scan. This does not prove the
                                 website is accessible; knowledgeable human evaluation remains
@@ -3384,9 +3479,8 @@ export function AccessPulseApp() {
                                     <strong>{page.normalizedRoute}</strong>
                                     <small>
                                       {Math.max(1, Math.round(artifact.byteSize / 1024))} KiB ·
-                                      captured {new Date(artifact.createdAt).toLocaleString()} ·
-                                      retained until{' '}
-                                      {new Date(artifact.retentionUntil).toLocaleDateString()}
+                                      captured {formatUtcDateTime(artifact.createdAt)} · retained
+                                      until {formatUtcDateTime(artifact.retentionUntil)}
                                     </small>
                                   </div>
                                   <button
@@ -3429,6 +3523,97 @@ export function AccessPulseApp() {
                         </div>
                         {!selectedIssue ? (
                           <>
+                            <div
+                              className="impact-filter-bar"
+                              role="group"
+                              aria-label="Filter by impact severity"
+                            >
+                              <button
+                                type="button"
+                                className={`impact-pill ${issueImpactFilter === '' ? 'active' : ''}`}
+                                onClick={() => {
+                                  setIssuePage(1);
+                                  setIssueImpactFilter('');
+                                }}
+                              >
+                                All issues (
+                                {unfilteredIssueTotal ||
+                                  (issueImpactFilter === '' ? issueTotal : 0)}
+                                )
+                              </button>
+                              <button
+                                type="button"
+                                className={`impact-pill impact-pill-critical ${issueImpactFilter === 'critical' ? 'active' : ''}`}
+                                onClick={() => {
+                                  setIssuePage(1);
+                                  setIssueImpactFilter(
+                                    issueImpactFilter === 'critical' ? '' : 'critical',
+                                  );
+                                }}
+                              >
+                                <span className="pill-dot" aria-hidden="true" />
+                                <span>Critical</span>
+                                <span className="pill-count">
+                                  {issueImpactFilter === 'critical'
+                                    ? issueTotal
+                                    : issues.filter((i) => i.impact === 'critical').length}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className={`impact-pill impact-pill-serious ${issueImpactFilter === 'serious' ? 'active' : ''}`}
+                                onClick={() => {
+                                  setIssuePage(1);
+                                  setIssueImpactFilter(
+                                    issueImpactFilter === 'serious' ? '' : 'serious',
+                                  );
+                                }}
+                              >
+                                <span className="pill-dot" aria-hidden="true" />
+                                <span>Serious</span>
+                                <span className="pill-count">
+                                  {issueImpactFilter === 'serious'
+                                    ? issueTotal
+                                    : issues.filter((i) => i.impact === 'serious').length}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className={`impact-pill impact-pill-moderate ${issueImpactFilter === 'moderate' ? 'active' : ''}`}
+                                onClick={() => {
+                                  setIssuePage(1);
+                                  setIssueImpactFilter(
+                                    issueImpactFilter === 'moderate' ? '' : 'moderate',
+                                  );
+                                }}
+                              >
+                                <span className="pill-dot" aria-hidden="true" />
+                                <span>Moderate</span>
+                                <span className="pill-count">
+                                  {issueImpactFilter === 'moderate'
+                                    ? issueTotal
+                                    : issues.filter((i) => i.impact === 'moderate').length}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className={`impact-pill impact-pill-minor ${issueImpactFilter === 'minor' ? 'active' : ''}`}
+                                onClick={() => {
+                                  setIssuePage(1);
+                                  setIssueImpactFilter(
+                                    issueImpactFilter === 'minor' ? '' : 'minor',
+                                  );
+                                }}
+                              >
+                                <span className="pill-dot" aria-hidden="true" />
+                                <span>Minor</span>
+                                <span className="pill-count">
+                                  {issueImpactFilter === 'minor'
+                                    ? issueTotal
+                                    : issues.filter((i) => i.impact === 'minor').length}
+                                </span>
+                              </button>
+                            </div>
                             <form
                               className="filter-form"
                               role="search"
@@ -3590,8 +3775,8 @@ export function AccessPulseApp() {
                                       <summary>Technical details</summary>
                                       <code>{issue.axeRuleId}</code>
                                       <span>
-                                        First seen {new Date(issue.firstSeenAt).toLocaleString()} ·
-                                        last seen {new Date(issue.lastSeenAt).toLocaleString()}
+                                        First seen {formatUtcDateTime(issue.firstSeenAt)} · last
+                                        seen {formatUtcDateTime(issue.lastSeenAt)}
                                       </span>
                                     </details>
                                     {canManageWorkspace ? (
@@ -3709,7 +3894,7 @@ export function AccessPulseApp() {
                                       <li key={`${occurrence.id}-${artifact.id}`}>
                                         <span>
                                           {occurrence.scannedPage.normalizedRoute} · captured{' '}
-                                          {new Date(occurrence.createdAt).toLocaleString()}
+                                          {formatUtcDateTime(occurrence.createdAt)}
                                         </span>
                                         <button
                                           type="button"
@@ -3750,28 +3935,28 @@ export function AccessPulseApp() {
                                 </div>
                                 <div>
                                   <dt>First seen</dt>
-                                  <dd>{new Date(selectedIssue.firstSeenAt).toLocaleString()}</dd>
+                                  <dd>{formatUtcDateTime(selectedIssue.firstSeenAt)}</dd>
                                 </div>
                                 <div>
                                   <dt>Last seen</dt>
-                                  <dd>{new Date(selectedIssue.lastSeenAt).toLocaleString()}</dd>
+                                  <dd>{formatUtcDateTime(selectedIssue.lastSeenAt)}</dd>
                                 </div>
                                 {selectedIssue.fixedAt ? (
                                   <div>
                                     <dt>Fixed</dt>
-                                    <dd>{new Date(selectedIssue.fixedAt).toLocaleString()}</dd>
+                                    <dd>{formatUtcDateTime(selectedIssue.fixedAt)}</dd>
                                   </div>
                                 ) : null}
                                 {selectedIssue.regressedAt ? (
                                   <div>
                                     <dt>Regressed</dt>
-                                    <dd>{new Date(selectedIssue.regressedAt).toLocaleString()}</dd>
+                                    <dd>{formatUtcDateTime(selectedIssue.regressedAt)}</dd>
                                   </div>
                                 ) : null}
                                 {selectedIssue.ignoredAt ? (
                                   <div>
                                     <dt>Ignored</dt>
-                                    <dd>{new Date(selectedIssue.ignoredAt).toLocaleString()}</dd>
+                                    <dd>{formatUtcDateTime(selectedIssue.ignoredAt)}</dd>
                                   </div>
                                 ) : null}
                               </dl>
@@ -3784,7 +3969,7 @@ export function AccessPulseApp() {
                                 {(selectedIssue.occurrences ?? []).map((occurrence) => (
                                   <li key={occurrence.id}>
                                     <strong>{occurrence.scannedPage.normalizedRoute}</strong>
-                                    <span>{new Date(occurrence.createdAt).toLocaleString()}</span>
+                                    <span>{formatUtcDateTime(occurrence.createdAt)}</span>
                                     <p>{occurrence.summary}</p>
                                     <code>{occurrence.htmlSnippet}</code>
                                     <small>
@@ -3902,8 +4087,8 @@ export function AccessPulseApp() {
                                           </button>
                                           {check.reviewedAt ? (
                                             <small>
-                                              Reviewed {new Date(check.reviewedAt).toLocaleString()}{' '}
-                                              by {check.assignee?.displayName ?? 'a team member'}
+                                              Reviewed {formatUtcDateTime(check.reviewedAt)} by{' '}
+                                              {check.assignee?.displayName ?? 'a team member'}
                                             </small>
                                           ) : null}
                                         </form>

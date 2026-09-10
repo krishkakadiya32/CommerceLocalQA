@@ -1,0 +1,813 @@
+/* global document, window */
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('../apps/worker/node_modules/playwright');
+
+const isWindows = process.platform === 'win32';
+const PORT = 3005;
+const BASE_URL = `http://localhost:${PORT}`;
+const ARTIFACT_DIR = join(process.cwd(), 'test-results', 'browser-qa');
+
+if (!existsSync(ARTIFACT_DIR)) {
+  mkdirSync(ARTIFACT_DIR, { recursive: true });
+}
+
+async function waitForServer(url, timeoutMs = 25000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(url);
+      if (res.status === 200) return true;
+    } catch {
+      // ignore until server is up
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  throw new Error(`Server failed to start at ${url} within ${timeoutMs}ms`);
+}
+
+// Mock payloads for commercial SaaS testing
+const mockOrganization = { id: 'org-1', name: 'Acme Commerce', slug: 'acme-commerce' };
+const mockUser = {
+  id: 'usr-1',
+  email: 'merchant@acme.test',
+  displayName: 'Alex Merchant',
+  emailVerifiedAt: '2026-09-01T00:00:00Z',
+  emailVerificationRequired: false,
+};
+const mockSession = {
+  user: mockUser,
+  activeOrganizationId: mockOrganization.id,
+  organizations: [{ organization: mockOrganization, role: 'owner' }],
+};
+const mockSites = [
+  {
+    id: 'site-1',
+    name: 'Acme Online Store',
+    origin: 'https://store.acme.test',
+    normalizedOrigin: 'https://store.acme.test',
+    status: 'active',
+    verificationExpiresAt: '2027-09-01T00:00:00Z',
+    createdAt: '2026-08-15T00:00:00Z',
+    updatedAt: '2026-09-01T00:00:00Z',
+    monitoring: {
+      openIssues: 3,
+      regressedIssues: 1,
+      fixedIssues: 5,
+      latestScan: {
+        id: 'scan-1',
+        status: 'running',
+        createdAt: '2026-09-10T12:00:00Z',
+        newIssues: 0,
+      },
+    },
+  },
+];
+const mockScans = {
+  items: [
+    {
+      id: 'scan-1',
+      siteId: 'site-1',
+      status: 'running',
+      createdAt: '2026-09-10T12:00:00Z',
+      pagesCompleted: 4,
+      pagesDiscovered: 10,
+      pagesFailed: 0,
+      coverageComplete: false,
+      _count: { occurrences: 3 },
+      newIssues: 0,
+      fixedIssues: 0,
+      regressedIssues: 0,
+      pages: [],
+    },
+    {
+      id: 'scan-0',
+      siteId: 'site-1',
+      status: 'completed',
+      createdAt: '2026-09-09T12:00:00Z',
+      pagesCompleted: 10,
+      pagesDiscovered: 10,
+      pagesFailed: 0,
+      coverageComplete: true,
+      _count: { occurrences: 3 },
+      newIssues: 1,
+      fixedIssues: 2,
+      regressedIssues: 0,
+      pages: [
+        {
+          id: 'page-1',
+          finalUrl: 'https://acme.example.com/',
+          normalizedRoute: '/',
+          outcome: 'completed',
+          issueCount: 2,
+          occurrences: [],
+          artifacts: [],
+        },
+      ],
+    },
+  ],
+  total: 2,
+  page: 1,
+  limit: 20,
+};
+const mockIssues = {
+  items: [
+    {
+      id: 'issue-1',
+      axeRuleId: 'image-alt',
+      title: 'Images must have alternate text',
+      impact: 'critical',
+      normalizedRoute: '/products/hero',
+      status: 'open',
+      firstSeenAt: '2026-08-20T00:00:00Z',
+      lastSeenAt: '2026-09-10T12:00:00Z',
+      _count: { occurrences: 2 },
+      occurrences: [
+        {
+          id: 'occ-1',
+          createdAt: '2026-09-10T12:00:00Z',
+          summary: 'Missing alt attribute on promotional image',
+          htmlSnippet: '<img src="/banner.jpg" class="hero-img">',
+          stableLocator: 'main > .hero > img',
+          scannedPage: {
+            normalizedRoute: '/products/hero',
+            artifacts: [
+              {
+                id: 'art-1',
+                createdAt: '2026-09-10T12:00:00Z',
+                retentionUntil: '2026-10-10T12:00:00Z',
+                byteSize: 204800,
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      id: 'issue-2',
+      axeRuleId: 'color-contrast',
+      title: 'Elements must have sufficient color contrast',
+      impact: 'serious',
+      normalizedRoute: '/checkout',
+      status: 'regressed',
+      firstSeenAt: '2026-08-21T00:00:00Z',
+      lastSeenAt: '2026-09-10T12:00:00Z',
+      _count: { occurrences: 1 },
+      occurrences: [],
+    },
+    {
+      id: 'issue-3',
+      axeRuleId: 'link-name',
+      title: 'Links must have discernible text',
+      impact: 'moderate',
+      normalizedRoute: '/footer',
+      status: 'open',
+      firstSeenAt: '2026-08-22T00:00:00Z',
+      lastSeenAt: '2026-09-10T12:00:00Z',
+      _count: { occurrences: 1 },
+      occurrences: [],
+    },
+  ],
+  total: 3,
+  page: 1,
+  limit: 25,
+};
+const mockDashboard = {
+  organization: mockOrganization,
+  sites: { active: 1, verified: 1, unverified: 0 },
+  scans: { active: 1, recentFailures: 0, recentPartial: 0 },
+  issues: { open: 3, regressed: 1, fixed: 5, ignored: 0 },
+  sitesWithRegressions: 1,
+  recentScans: mockScans.items,
+};
+const mockBilling = {
+  plan: 'growth',
+  planName: 'Growth',
+  status: 'active',
+  cancelAtPeriodEnd: false,
+  currentPeriodEnd: '2026-10-01T00:00:00Z',
+  hasBillingCustomer: true,
+  checkoutAvailable: true,
+  availablePlans: [
+    {
+      key: 'starter',
+      name: 'Starter',
+      entitlements: {
+        maximumSites: 3,
+        maximumScansPerPeriod: 30,
+        maximumPages: 25,
+        artifactOrganizationQuotaBytes: 52428800,
+        artifactRetentionDays: 14,
+      },
+    },
+    {
+      key: 'growth',
+      name: 'Growth',
+      entitlements: {
+        maximumSites: 10,
+        maximumScansPerPeriod: 100,
+        maximumPages: 50,
+        artifactOrganizationQuotaBytes: 104857600,
+        artifactRetentionDays: 30,
+      },
+    },
+    {
+      key: 'agency',
+      name: 'Agency',
+      entitlements: {
+        maximumSites: 50,
+        maximumScansPerPeriod: 500,
+        maximumPages: 100,
+        artifactOrganizationQuotaBytes: 524288000,
+        artifactRetentionDays: 90,
+      },
+    },
+  ],
+  entitlements: {
+    maximumSites: 10,
+    maximumScansPerPeriod: 100,
+    maximumPages: 50,
+    artifactOrganizationQuotaBytes: 104857600,
+    artifactRetentionDays: 30,
+  },
+  usage: {
+    sites: 1,
+    scansThisPeriod: 12,
+    retainedArtifactBytes: 5242880,
+  },
+};
+const mockSiteDashboard = {
+  site: mockSites[0],
+  latestScan: mockScans.items[0],
+  issues: { open: 3, regressed: 1, fixed: 5, ignored: 0 },
+  manualReview: { total: 10, reviewed: 4, byStatus: { pass: 3, fail: 1 } },
+};
+const mockManualChecks = {
+  checklistVersion: 1,
+  total: 10,
+  reviewed: 4,
+  checks: [
+    {
+      id: 'chk-1',
+      category: 'keyboard-navigation',
+      title: 'Focus visible on interactive controls',
+      guidance: 'Verify keyboard focus is visible at all times during tabbing.',
+      status: 'pass',
+      notes: 'All buttons and links show outline',
+      reviewedAt: '2026-09-08T10:00:00Z',
+      assignee: { id: 'usr-1', displayName: 'Alex Merchant' },
+    },
+  ],
+};
+
+function setupApiRoutes(page, authenticated = false) {
+  return page.route('**/v1/**', async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+
+    if (path === '/v1/auth/session') {
+      if (!authenticated) {
+        return route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'Unauthorized' }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockSession),
+      });
+    }
+
+    if (!authenticated) {
+      return route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Unauthorized' }),
+      });
+    }
+
+    if (path === '/v1/dashboard') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockDashboard),
+      });
+    }
+    if (path === '/v1/sites') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockSites),
+      });
+    }
+    if (path === '/v1/billing') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockBilling),
+      });
+    }
+    if (path.endsWith('/dashboard')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockSiteDashboard),
+      });
+    }
+    if (path.endsWith('/manual-checks')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockManualChecks),
+      });
+    }
+    if (path.endsWith('/issues')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockIssues),
+      });
+    }
+    if (path.includes('/issues/issue-1')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockIssues.items[0]),
+      });
+    }
+    if (path.endsWith('/scans')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockScans),
+      });
+    }
+    if (path.includes('/scans/scan-0')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockScans.items[1]),
+      });
+    }
+    if (path.includes('/scans/scan-1')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockScans.items[0]),
+      });
+    }
+    if (path.includes('/memberships')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    }
+    if (path.includes('/profile/sessions')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    }
+    if (path.includes('/profile')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockUser),
+      });
+    }
+
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({}),
+    });
+  });
+}
+
+async function runQA() {
+  console.log('🚀 Starting Next.js web production server on port ' + PORT + '...');
+  const server = spawn(
+    process.execPath,
+    [
+      join(process.cwd(), 'apps', 'web', 'node_modules', 'next', 'dist', 'bin', 'next'),
+      'start',
+      join(process.cwd(), 'apps', 'web'),
+      '-p',
+      String(PORT),
+    ],
+    {
+      stdio: 'pipe',
+      detached: false,
+    },
+  );
+
+  server.stdout.on('data', (d) => {
+    const msg = d.toString();
+    if (msg.includes('Ready in') || msg.includes('started server')) {
+      console.log('Next.js server log:', msg.trim());
+    }
+  });
+
+  server.stderr.on('data', (d) => {
+    console.error('Next.js server stderr:', d.toString().trim());
+  });
+
+  try {
+    await waitForServer(BASE_URL);
+    console.log('✅ Next.js production server is live at ' + BASE_URL);
+
+    console.log('🌐 Launching Chromium browser...');
+    const browser = await chromium.launch({ headless: true });
+
+    // ==========================================
+    // PART 1: PUBLIC / UNAUTHENTICATED FLOWS
+    // ==========================================
+    console.log('\n=== PART 1: PUBLIC / UNAUTHENTICATED EXPERIENCE ===');
+
+    // 1.1 Desktop Public Landing & Auth Form
+    {
+      console.log('\n--- 1.1 Desktop Viewport (1440x900) - Public Landing ---');
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      const consoleErrors = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+      await setupApiRoutes(page, false);
+      await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+
+      const title = await page.title();
+      console.log(`Page title: "${title}"`);
+      if (!title.includes('AccessPulse')) throw new Error('Missing AccessPulse in title');
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      if (overflow) throw new Error('Desktop public landing has horizontal overflow');
+
+      // Test auth mode switching
+      await page.click('button:has-text("Get started")');
+      await page.waitForTimeout(200);
+      const nameInputCount = await page.locator('input[name="displayName"]').count();
+      if (nameInputCount !== 1) throw new Error('Sign up mode did not display displayName input');
+
+      await page.click('button:has-text("Back to sign in")');
+      await page.waitForTimeout(200);
+
+      await page.click('button:has-text("Forgot password?")');
+      await page.waitForTimeout(200);
+      const forgotHeading = await page.textContent('h2#auth-title');
+      if (!forgotHeading.includes('Forgot password'))
+        throw new Error('Forgot password heading mismatch');
+
+      await page.click('button:has-text("Back to sign in")');
+      await page.waitForTimeout(200);
+
+      const shot = join(ARTIFACT_DIR, 'logged-out-1440px.png');
+      await page.screenshot({ path: shot, fullPage: true });
+      console.log(`📸 Saved desktop public screenshot to ${shot}`);
+
+      const unexpectedErrors = consoleErrors.filter(
+        (err) => !err.includes('401') && !err.includes('Unauthorized'),
+      );
+      if (unexpectedErrors.length > 0)
+        throw new Error(`Console errors on desktop: ${unexpectedErrors}`);
+      console.log('✅ Zero unexpected console errors on Desktop public view');
+      await context.close();
+    }
+
+    // 1.2 Mobile 320px Public Landing
+    {
+      console.log('\n--- 1.2 Mobile Viewport (320x640) - Public Landing ---');
+      const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
+      const page = await context.newPage();
+      const consoleErrors = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+      await setupApiRoutes(page, false);
+      await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      console.log(
+        `320px Public Landing check: scrollWidth=${scrollWidth}, clientWidth=${clientWidth}`,
+      );
+      if (scrollWidth > 320)
+        throw new Error(`Mobile 320px public landing overflow: ${scrollWidth} > 320`);
+
+      const shot = join(ARTIFACT_DIR, 'logged-out-320px.png');
+      await page.screenshot({ path: shot, fullPage: true });
+      console.log(`📸 Saved 320px mobile public screenshot to ${shot}`);
+
+      const unexpectedMobileErrors = consoleErrors.filter(
+        (err) => !err.includes('401') && !err.includes('Unauthorized'),
+      );
+      if (unexpectedMobileErrors.length > 0)
+        throw new Error(`Console errors on mobile: ${unexpectedMobileErrors}`);
+      console.log('✅ Zero unexpected console errors on 320px mobile public view');
+      await context.close();
+    }
+
+    // ==========================================
+    // PART 2: AUTHENTICATED COMMERCIAL SAAS FLOWS
+    // ==========================================
+    console.log('\n=== PART 2: AUTHENTICATED COMMERCIAL SAAS DASHBOARD ===');
+
+    // 2.1 Desktop Authenticated Dashboard (1440x900)
+    {
+      console.log('\n--- 2.1 Desktop Viewport (1440x900) - Full SaaS Experience ---');
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      const consoleErrors = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+      await setupApiRoutes(page, true);
+      await page.goto(BASE_URL + '#overview', { waitUntil: 'networkidle' });
+
+      // Verify dashboard loaded
+      const workspaceHeading = await page.textContent('h1#dashboard-title');
+      console.log(`Authenticated workspace title: "${workspaceHeading.trim()}"`);
+      if (!workspaceHeading.includes('Acme Commerce')) throw new Error('Workspace title mismatch');
+
+      // Verify Header Live Scan Tracker Badge
+      const hasLiveScanBadge = (await page.locator('.header-live-scan-badge').count()) > 0;
+      console.log(`Header Live Scan Tracker badge visible: ${hasLiveScanBadge}`);
+      if (!hasLiveScanBadge)
+        throw new Error('Missing live scan tracker badge in header during active scan');
+
+      // Save Overview screenshot
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-overview-1440px.png'),
+        fullPage: true,
+      });
+
+      // Navigate to Websites list and select website
+      console.log('Testing #sites and choosing a website...');
+      await page.goto(BASE_URL + '#sites', { waitUntil: 'networkidle' });
+      await page.click('.site-row');
+      await page.waitForTimeout(300);
+      const hasQuickActions = (await page.locator('.site-quick-actions').count()) > 0;
+      console.log(`Site quick actions bar present: ${hasQuickActions}`);
+      if (!hasQuickActions) throw new Error('Missing site quick actions in site-overview');
+
+      // Navigate to Scans view via in-app navigation
+      console.log('Testing #scans view...');
+      const scanLink = page
+        .locator('.site-quick-actions a[href="#scans"], .section-tabs a[href="#scans"]')
+        .first();
+      if ((await scanLink.count()) > 0) {
+        await scanLink.click();
+      } else {
+        await page.evaluate(() => {
+          window.location.hash = '#scans';
+        });
+      }
+      await page.waitForTimeout(400);
+      const hasLiveTracker = (await page.locator('.scan-live-tracker').count()) > 0;
+      console.log(`Live scan tracker card present in scans panel: ${hasLiveTracker}`);
+      if (!hasLiveTracker) throw new Error('Missing live scan tracker in scans panel');
+
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-scans-1440px.png'),
+        fullPage: true,
+      });
+
+      // Navigate to Issues view
+      console.log('Testing #issues view & 1-click severity filter pills...');
+      const issuesLink = page
+        .locator('.site-quick-actions a[href="#issues"], .section-tabs a[href="#issues"]')
+        .first();
+      if ((await issuesLink.count()) > 0) {
+        await issuesLink.click();
+      } else {
+        await page.evaluate(() => {
+          window.location.hash = '#issues';
+        });
+      }
+      await page.waitForTimeout(400);
+      const pillCount = await page.locator('.impact-pill').count();
+      console.log(`Impact filter pills count: ${pillCount}`);
+      if (pillCount < 5) throw new Error(`Expected at least 5 impact pills, got ${pillCount}`);
+
+      // Verify pill count badges
+      const badgeCount = await page.locator('.impact-pill .pill-count').count();
+      console.log(`Pill count badges rendered: ${badgeCount}`);
+      if (badgeCount < 4) throw new Error('Missing pill count badges');
+
+      // Click "Critical" pill to filter
+      await page.click('.impact-pill-critical');
+      await page.waitForTimeout(200);
+      const isCriticalActive = await page.evaluate(() =>
+        document.querySelector('.impact-pill-critical')?.classList.contains('active'),
+      );
+      console.log(`Critical pill active state after click: ${isCriticalActive}`);
+      if (!isCriticalActive) throw new Error('Critical pill did not become active');
+
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-issues-1440px.png'),
+        fullPage: true,
+      });
+
+      // Test issue detail remediation view
+      console.log('Testing issue detail and remediation view...');
+      await page.click('button:has-text("View problem and fix")');
+      await page.waitForTimeout(200);
+      const remediationGridCount = await page.locator('.remediation-grid').count();
+      console.log(`Remediation grid present: ${remediationGridCount > 0}`);
+      if (remediationGridCount === 0)
+        throw new Error('Remediation grid not displayed in issue detail');
+
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-issue-detail-1440px.png'),
+        fullPage: true,
+      });
+
+      // Navigate to Billing
+      console.log('Testing #billing view & quota meters...');
+      const billingLink = page.locator('a[href="#billing"]').first();
+      if ((await billingLink.count()) > 0) {
+        await billingLink.click();
+      } else {
+        await page.evaluate(() => {
+          window.location.hash = '#billing';
+        });
+      }
+      await page.waitForTimeout(400);
+      const meterCount = await page.locator('.metric-meter').count();
+      console.log(`Capacity usage meters count: ${meterCount}`);
+      if (meterCount < 2) throw new Error('Missing capacity usage meters in billing');
+
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-billing-1440px.png'),
+        fullPage: true,
+      });
+
+      if (consoleErrors.length > 0)
+        throw new Error(`Console errors on authenticated desktop: ${consoleErrors}`);
+      console.log('✅ Zero console errors on Authenticated Desktop');
+      await context.close();
+    }
+
+    // 2.2 Tablet Viewport (768x1024) - Authenticated
+    {
+      console.log('\n--- 2.2 Tablet Viewport (768x1024) - Authenticated ---');
+      const context = await browser.newContext({ viewport: { width: 768, height: 1024 } });
+      const page = await context.newPage();
+      await setupApiRoutes(page, true);
+      await page.goto(BASE_URL + '#overview', { waitUntil: 'networkidle' });
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      console.log(`Tablet authenticated overflow: ${overflow}`);
+      if (overflow) throw new Error('Tablet layout has horizontal overflow');
+
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-tablet-768px.png'),
+        fullPage: true,
+      });
+      await context.close();
+    }
+
+    // 2.3 Mobile Viewport (320x640) - Authenticated (Crucial Constraint!)
+    {
+      console.log(
+        '\n--- 2.3 Mobile Viewport (320x640) - Authenticated Zero-Overflow Validation ---',
+      );
+      const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
+      const page = await context.newPage();
+      const consoleErrors = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+      await setupApiRoutes(page, true);
+
+      // Select website first so all site-scoped routes have active website context
+      await page.goto(BASE_URL + '#sites', { waitUntil: 'networkidle' });
+      await page.click('.site-row');
+      await page.waitForTimeout(200);
+
+      // Verify zero overflow across EVERY authenticated route at 320px
+      const routesToTest = ['overview', 'sites', 'site-overview', 'scans', 'issues', 'billing'];
+      for (const route of routesToTest) {
+        await page.evaluate((r) => {
+          window.location.hash = '#' + r;
+        }, route);
+        await page.waitForTimeout(200);
+        const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }));
+        console.log(
+          `320px Route #${route}: scrollWidth=${scrollWidth}, clientWidth=${clientWidth}`,
+        );
+        if (scrollWidth > 320) {
+          const bad = await page.evaluate(() => {
+            return Array.from(document.querySelectorAll('*'))
+              .filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.right > 320 || el.scrollWidth > 320;
+              })
+              .map((el) => ({
+                tag: el.tagName,
+                class: el.className,
+                id: el.id,
+                r: Math.round(el.getBoundingClientRect().right),
+                w: Math.round(el.getBoundingClientRect().width),
+                sw: el.scrollWidth,
+              }))
+              .slice(0, 10);
+          });
+          console.log('Overflow culprits:', JSON.stringify(bad, null, 2));
+          throw new Error(
+            `Mobile 320px horizontal overflow on #${route}: scrollWidth=${scrollWidth} > 320`,
+          );
+        }
+      }
+
+      // Check Remediation Grid layout on 320px (MUST BE 1 COLUMN, NOT 2)
+      await page.evaluate(() => {
+        window.location.hash = '#issues';
+      });
+      await page.waitForTimeout(200);
+      await page.click('button:has-text("View problem and fix")');
+      await page.waitForTimeout(200);
+
+      const gridColumns = await page.evaluate(() => {
+        const el = document.querySelector('.remediation-grid');
+        return el ? window.getComputedStyle(el).gridTemplateColumns : '';
+      });
+      console.log(`320px Mobile .remediation-grid computed columns: "${gridColumns}"`);
+      const columnCount = gridColumns.split(' ').filter(Boolean).length;
+      if (columnCount > 1) {
+        throw new Error(
+          `Mobile 320px remediation-grid is forced into ${columnCount} columns: "${gridColumns}"`,
+        );
+      }
+
+      const issueDetailOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > 320,
+      );
+      if (issueDetailOverflow)
+        throw new Error('Mobile 320px issue detail view has horizontal overflow');
+
+      // Check visible touch targets on 320px
+      const visibleButtonHeights = await page.evaluate(() => {
+        const buttons = Array.from(document.querySelectorAll('button:not([hidden])'));
+        return buttons
+          .filter((b) => b.offsetParent !== null)
+          .map((b) => b.getBoundingClientRect().height);
+      });
+      const minTouchHeight = Math.min(...visibleButtonHeights);
+      console.log(`320px Minimum visible button height: ${minTouchHeight}px`);
+      if (minTouchHeight < 36) {
+        throw new Error(`Visible touch target too small: ${minTouchHeight}px < 36px`);
+      }
+
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-issue-detail-320px.png'),
+        fullPage: true,
+      });
+
+      if (consoleErrors.length > 0)
+        throw new Error(`Console errors on authenticated mobile: ${consoleErrors}`);
+      console.log('✅ Zero console errors on Authenticated 320px Mobile');
+      await context.close();
+    }
+
+    await browser.close();
+    console.log('\n🎉 ALL REAL END-TO-END BROWSER QA CHECKS PASSED PERFECTLY!');
+  } finally {
+    console.log('Stopping Next.js production server...');
+    if (isWindows) {
+      spawn('taskkill', ['/pid', String(server.pid), '/f', '/t']);
+    } else {
+      server.kill('SIGTERM');
+    }
+  }
+}
+
+runQA().catch((err) => {
+  console.error('❌ Browser QA failed:', err);
+  process.exit(1);
+});

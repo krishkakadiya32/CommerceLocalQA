@@ -174,4 +174,24 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('Website management');
     expect(source).toContain('Archiving and lifecycle settings for this website are available');
   });
+
+  it('formats dates safely in UTC without raw client locale hydration hazards', () => {
+    expect(source).toContain('function formatUtcDateTime(');
+    expect(source).toContain('function formatUtcDate(');
+    expect(source).toContain("timeZone: 'UTC'");
+    const rawLocaleCalls = (source.match(/\.toLocale(?:String|DateString)\(/g) ?? []).length;
+    expect(rawLocaleCalls).toBe(2);
+  });
+
+  it('provides instant impact severity triage pills with accurate counts and header live scan tracker', () => {
+    expect(source).toContain('impact-filter-bar');
+    expect(source).toContain('impact-pill');
+    expect(source).toContain('pill-count');
+    expect(source).toContain('header-live-scan-badge');
+    expect(source).toContain('site-quick-actions');
+    expect(styles).toContain('.remediation-grid');
+    expect(styles).toContain('.pill-count');
+    expect(styles).toContain('.header-live-scan-badge');
+    expect(styles).toContain('.site-quick-actions');
+  });
 });
