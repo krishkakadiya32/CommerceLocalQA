@@ -554,8 +554,40 @@ async function runQA() {
         throw new Error('Missing live scan tracker badge in header during active scan');
 
       // Save Overview screenshot
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-overview-1440px.png'),
+        fullPage: true,
+      });
+
+      // Capture route empty states / selectors before website selection
+      await page.evaluate(() => {
+        window.location.hash = '#scans';
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-scans-selector-1440px.png'),
+        fullPage: true,
+      });
+
+      await page.evaluate(() => {
+        window.location.hash = '#issues';
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-issues-selector-1440px.png'),
+        fullPage: true,
+      });
+
+      await page.evaluate(() => {
+        window.location.hash = '#manual-review';
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-manual-review-selector-1440px.png'),
         fullPage: true,
       });
 
@@ -585,6 +617,7 @@ async function runQA() {
       console.log(`Live scan tracker card present in scans panel: ${hasLiveTracker}`);
       if (!hasLiveTracker) throw new Error('Missing live scan tracker in scans panel');
 
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-scans-1440px.png'),
         fullPage: true,
@@ -621,6 +654,7 @@ async function runQA() {
       console.log(`Critical pill active state after click: ${isCriticalActive}`);
       if (!isCriticalActive) throw new Error('Critical pill did not become active');
 
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-issues-1440px.png'),
         fullPage: true,
@@ -635,6 +669,7 @@ async function runQA() {
       if (remediationGridCount === 0)
         throw new Error('Remediation grid not displayed in issue detail');
 
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-issue-detail-1440px.png'),
         fullPage: true,
@@ -655,6 +690,7 @@ async function runQA() {
       console.log(`Capacity usage meters count: ${meterCount}`);
       if (meterCount < 2) throw new Error('Missing capacity usage meters in billing');
 
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-billing-1440px.png'),
         fullPage: true,
@@ -680,6 +716,7 @@ async function runQA() {
       console.log(`Tablet authenticated overflow: ${overflow}`);
       if (overflow) throw new Error('Tablet layout has horizontal overflow');
 
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-tablet-768px.png'),
         fullPage: true,
@@ -721,6 +758,13 @@ async function runQA() {
         console.log(
           `320px Route #${route}: scrollWidth=${scrollWidth}, clientWidth=${clientWidth}`,
         );
+        if (['overview', 'sites', 'scans', 'issues'].includes(route)) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.screenshot({
+            path: join(ARTIFACT_DIR, `dashboard-${route}-320px.png`),
+            fullPage: true,
+          });
+        }
         if (scrollWidth > 320) {
           const bad = await page.evaluate(() => {
             return Array.from(document.querySelectorAll('*'))
@@ -784,6 +828,7 @@ async function runQA() {
         throw new Error(`Visible touch target too small: ${minTouchHeight}px < 36px`);
       }
 
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-issue-detail-320px.png'),
         fullPage: true,

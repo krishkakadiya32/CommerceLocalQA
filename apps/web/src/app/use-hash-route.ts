@@ -33,7 +33,12 @@ export function useHashRoute() {
     if (typeof window === 'undefined') return;
     const synchronize = () => {
       const next = parseHash(window.location.hash);
-      if (next) setRoute(next);
+      if (next) {
+        setRoute(next);
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        }
+      }
     };
     synchronize();
     window.addEventListener('hashchange', synchronize);

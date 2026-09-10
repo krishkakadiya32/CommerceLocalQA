@@ -28,6 +28,7 @@ function workspacePageCopy(
   route: AppRoute,
   organizationName: string,
   hasWebsites: boolean,
+  hasSelectedSite: boolean,
 ): WorkspacePageCopy {
   switch (route) {
     case 'overview':
@@ -48,28 +49,28 @@ function workspacePageCopy(
         eyebrow: 'Website monitoring',
         title: 'Scans',
         description: 'Run a bounded scan and understand exactly what it covered.',
-        action: 'All websites',
+        action: hasSelectedSite ? 'All websites' : undefined,
       };
     case 'issues':
       return {
         eyebrow: 'Remediation',
         title: 'Issues',
         description: 'Prioritize the barriers that matter most, fix them, and confirm the result.',
-        action: 'All websites',
+        action: hasSelectedSite ? 'All websites' : undefined,
       };
     case 'manual-review':
       return {
         eyebrow: 'Human testing',
         title: 'Human Review',
         description: 'Complete the checks that automated tools cannot decide reliably.',
-        action: 'All websites',
+        action: hasSelectedSite ? 'All websites' : undefined,
       };
     case 'evidence':
       return {
         eyebrow: 'Private evidence',
         title: 'Evidence',
         description: 'Review retained screenshots from the latest website scan.',
-        action: 'All websites',
+        action: hasSelectedSite ? 'All websites' : undefined,
       };
     case 'billing':
       return {
@@ -88,14 +89,14 @@ function workspacePageCopy(
         eyebrow: 'Website',
         title: 'Website overview',
         description: 'See ownership, monitoring status, and the next step for this website.',
-        action: 'All websites',
+        action: hasSelectedSite ? 'All websites' : undefined,
       };
     case 'site-settings':
       return {
         eyebrow: 'Website',
         title: 'Website settings',
         description: 'Manage this website’s name, verification, and monitoring lifecycle.',
-        action: 'All websites',
+        action: hasSelectedSite ? 'All websites' : undefined,
       };
     default:
       return {
@@ -915,6 +916,9 @@ export function AccessPulseApp() {
       window.sessionStorage?.setItem(`accesspulse:site:${session?.activeOrganizationId}`, site.id);
     } catch {
       /* Storage can be disabled; website selection still works. */
+    }
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
     if (route === 'sites') navigate('site-overview');
   }
@@ -1908,13 +1912,26 @@ export function AccessPulseApp() {
               {mode === 'signup' ? (
                 <label>
                   Name
-                  <input name="displayName" autoComplete="name" required maxLength={80} />
+                  <input
+                    name="displayName"
+                    autoComplete="name"
+                    required
+                    maxLength={80}
+                    placeholder="e.g. Alex Merchant"
+                  />
                 </label>
               ) : null}
               {mode !== 'reset' ? (
                 <label>
                   Email
-                  <input name="email" type="email" autoComplete="email" required maxLength={254} />
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    maxLength={254}
+                    placeholder="name@company.com"
+                  />
                 </label>
               ) : null}
               {mode !== 'forgot' ? (
@@ -1927,6 +1944,7 @@ export function AccessPulseApp() {
                     required
                     minLength={12}
                     maxLength={128}
+                    placeholder="At least 12 characters"
                   />
                 </label>
               ) : null}
@@ -1940,6 +1958,7 @@ export function AccessPulseApp() {
                     required
                     minLength={12}
                     maxLength={128}
+                    placeholder="Re-enter new password"
                   />
                 </label>
               ) : null}
@@ -2063,7 +2082,13 @@ export function AccessPulseApp() {
             <form onSubmit={(event) => void submitEmailChange(event)}>
               <label>
                 New email
-                <input name="email" type="email" required maxLength={254} />
+                <input
+                  name="email"
+                  type="email"
+                  required
+                  maxLength={254}
+                  placeholder="new-address@company.com"
+                />
               </label>
               <label>
                 Current password
@@ -2073,6 +2098,7 @@ export function AccessPulseApp() {
                   autoComplete="current-password"
                   required
                   minLength={12}
+                  placeholder="Enter current password"
                 />
               </label>
               <button type="submit" disabled={pendingAction === 'change-email'}>
@@ -2218,7 +2244,13 @@ export function AccessPulseApp() {
                 <form onSubmit={(event) => void submitEmailChange(event)}>
                   <label>
                     New email
-                    <input name="email" type="email" required maxLength={254} />
+                    <input
+                      name="email"
+                      type="email"
+                      required
+                      maxLength={254}
+                      placeholder="new-address@company.com"
+                    />
                   </label>
                   <label>
                     Current password
@@ -2228,6 +2260,7 @@ export function AccessPulseApp() {
                       autoComplete="current-password"
                       required
                       minLength={12}
+                      placeholder="Enter current password"
                     />
                   </label>
                   <button type="submit" disabled={pendingAction === 'change-email'}>
@@ -2257,6 +2290,7 @@ export function AccessPulseApp() {
                       autoComplete="current-password"
                       required
                       minLength={12}
+                      placeholder="Enter current password"
                     />
                   </label>
                   <label>
@@ -2268,6 +2302,7 @@ export function AccessPulseApp() {
                       required
                       minLength={12}
                       maxLength={128}
+                      placeholder="At least 12 characters"
                     />
                   </label>
                   <label>
@@ -2279,6 +2314,7 @@ export function AccessPulseApp() {
                       required
                       minLength={12}
                       maxLength={128}
+                      placeholder="Re-enter new password"
                     />
                   </label>
                   <button type="submit" disabled={pendingAction === 'change-password'}>
@@ -2343,7 +2379,12 @@ export function AccessPulseApp() {
   }
 
   const pageCopy = dashboard
-    ? workspacePageCopy(route, dashboard.organization.name, sites.length > 0)
+    ? workspacePageCopy(
+        route,
+        dashboard.organization.name,
+        sites.length > 0,
+        Boolean(selectedSite),
+      )
     : null;
   const pageHeading = pageCopy ? (
     <div className="page-heading" id={route === 'overview' ? 'overview' : undefined}>
@@ -2603,7 +2644,7 @@ export function AccessPulseApp() {
                       required
                       minLength={2}
                       maxLength={100}
-                      placeholder="Agency or business name"
+                      placeholder="e.g. Acme Corporation"
                     />
                   </label>
                   <button type="submit" disabled={organizationCreating}>
@@ -2887,29 +2928,20 @@ export function AccessPulseApp() {
                     )}
                   </section>
                 ) : null}
-                {[
-                  'sites',
-                  'scans',
-                  'issues',
-                  'manual-review',
-                  'evidence',
-                  'site-overview',
-                  'site-settings',
-                ].includes(route) &&
-                (route === 'sites' || !selectedSite) ? (
+                {route === 'sites' ? (
                   <section
                     className="sites-panel website-list-panel"
-                    id={route === 'sites' ? 'sites' : undefined}
+                    id="sites"
                     aria-labelledby="sites-title"
                   >
                     <div>
-                      <p className="eyebrow">Websites</p>
+                      <p className="eyebrow">Portfolio</p>
                       <h2 id="sites-title">
                         {sites.length === 0
                           ? 'Add your first website'
                           : `${sites.length} ${sites.length === 1 ? 'website' : 'websites'}`}
                       </h2>
-                      {canManageWorkspace && route === 'sites' ? (
+                      {canManageWorkspace ? (
                         <form className="site-form" onSubmit={(event) => void createSite(event)}>
                           <label>
                             Website name
@@ -2918,7 +2950,7 @@ export function AccessPulseApp() {
                               required
                               minLength={2}
                               maxLength={100}
-                              placeholder="Storefront"
+                              placeholder="e.g. Acme Online Store"
                             />
                           </label>
                           <label>
@@ -2928,7 +2960,7 @@ export function AccessPulseApp() {
                               type="url"
                               required
                               maxLength={2048}
-                              placeholder="https://example.com"
+                              placeholder="https://store.yourdomain.com"
                             />
                           </label>
                           <button type="submit" disabled={pendingAction === 'create-site'}>
@@ -2990,6 +3022,392 @@ export function AccessPulseApp() {
                                   Open website <span aria-hidden="true">→</span>
                                 </span>
                               </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                ) : null}
+                {!selectedSite && route === 'scans' ? (
+                  <section className="sites-panel scans-panel" aria-labelledby="scans-empty-title">
+                    {sites.length === 0 ? (
+                      <div className="route-empty-state">
+                        <div className="empty-icon-wrap" aria-hidden="true">
+                          <AppIcon name="scans" />
+                        </div>
+                        <p className="eyebrow">Website monitoring</p>
+                        <h2 id="scans-empty-title">No scans have been requested yet</h2>
+                        <p className="empty-desc">
+                          Automated scans inspect public pages on verified origins using axe-core
+                          and browser crawlers. Add a website in your portfolio to run bounded scans
+                          and track baseline coverage.
+                        </p>
+                        <div className="empty-state-actions">
+                          <a className="button-link primary-button" href="#sites">
+                            Add a website in Websites
+                          </a>
+                        </div>
+                        <div className="route-feature-cards">
+                          <div className="feature-card">
+                            <strong>Bounded crawl safety</strong>
+                            <p>
+                              Checks eligible same-origin public pages within your plan limit
+                              without submitting unsafe forms.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>axe-core rule evaluation</strong>
+                            <p>
+                              Identifies WCAG 2.1 AA violations including alt text, contrast, and
+                              ARIA landmarks.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>Regression tracking</strong>
+                            <p>
+                              Flags previously resolved barriers if a new crawl detects they have
+                              returned.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="route-selector-view">
+                        <div className="route-selector-header">
+                          <h2 id="scans-empty-title">Select a website to view scans</h2>
+                          <p>
+                            Choose a website from your portfolio to inspect crawl coverage, view
+                            live progress, or start a new scan.
+                          </p>
+                        </div>
+                        <ul
+                          className="site-list site-select-list"
+                          aria-label="Organization websites"
+                        >
+                          {sites.map((site) => (
+                            <li key={site.id} className="site-select-card">
+                              <div className="site-select-info">
+                                <h3>{site.name}</h3>
+                                <small>{site.origin}</small>
+                                <StatusBadge
+                                  value={site.status === 'active' ? 'verified' : site.status}
+                                />
+                              </div>
+                              <div className="site-select-meta">
+                                <small>
+                                  {site.monitoring?.latestScan
+                                    ? `Last scan: ${formatUtcDate(site.monitoring.latestScan.createdAt)}`
+                                    : 'Not scanned yet'}
+                                </small>
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() => chooseSite(site)}
+                                >
+                                  View scans for {site.name} →
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+                {!selectedSite && route === 'issues' ? (
+                  <section
+                    className="sites-panel issues-panel"
+                    aria-labelledby="issues-empty-title"
+                  >
+                    {sites.length === 0 ? (
+                      <div className="route-empty-state">
+                        <div className="empty-icon-wrap" aria-hidden="true">
+                          <AppIcon name="issues" />
+                        </div>
+                        <p className="eyebrow">Remediation</p>
+                        <h2 id="issues-empty-title">No accessibility issues recorded</h2>
+                        <p className="empty-desc">
+                          AccessPulse tracks accessibility barriers discovered during automated
+                          scans, prioritizes them by severity, and provides plain-language fix
+                          instructions.
+                        </p>
+                        <div className="empty-state-actions">
+                          <a className="button-link primary-button" href="#sites">
+                            Add a website to begin tracking issues
+                          </a>
+                        </div>
+                        <div className="route-feature-cards">
+                          <div className="feature-card">
+                            <strong>Severity triage</strong>
+                            <p>
+                              Triage barriers by Critical, Serious, Moderate, and Minor impact with
+                              1-click filter pills.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>Plain-language guidance</strong>
+                            <p>
+                              Every barrier explains what is wrong, why it matters, and the exact
+                              steps to resolve it.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>Diagnostic evidence</strong>
+                            <p>
+                              Private screenshots provide visual confirmation of where barriers
+                              appear on the page.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="route-selector-view">
+                        <div className="route-selector-header">
+                          <h2 id="issues-empty-title">Select a website to inspect issues</h2>
+                          <p>
+                            Choose a website to prioritize barriers, review fix guidance, and
+                            confirm resolved issues.
+                          </p>
+                        </div>
+                        <ul
+                          className="site-list site-select-list"
+                          aria-label="Organization websites"
+                        >
+                          {sites.map((site) => (
+                            <li key={site.id} className="site-select-card">
+                              <div className="site-select-info">
+                                <h3>{site.name}</h3>
+                                <small>{site.origin}</small>
+                                <StatusBadge
+                                  value={site.status === 'active' ? 'verified' : site.status}
+                                />
+                              </div>
+                              <div className="site-select-meta">
+                                <span className="open-issues-count">
+                                  {site.monitoring?.openIssues ?? 0} open problems
+                                </span>
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() => chooseSite(site)}
+                                >
+                                  Inspect issues for {site.name} →
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+                {!selectedSite && route === 'manual-review' ? (
+                  <section
+                    className="sites-panel manual-review-panel"
+                    aria-labelledby="manual-empty-title"
+                  >
+                    {sites.length === 0 ? (
+                      <div className="route-empty-state">
+                        <div className="empty-icon-wrap" aria-hidden="true">
+                          <AppIcon name="review" />
+                        </div>
+                        <p className="eyebrow">Human testing</p>
+                        <h2 id="manual-empty-title">Human review checklist requires a website</h2>
+                        <p className="empty-desc">
+                          Automated testing detects only a subset of barriers. Keyboard navigation,
+                          visible focus, and dynamic screen reader announcements require
+                          knowledgeable human evaluation.
+                        </p>
+                        <div className="empty-state-actions">
+                          <a className="button-link primary-button" href="#sites">
+                            Add a website to begin human review
+                          </a>
+                        </div>
+                        <div className="route-feature-cards">
+                          <div className="feature-card">
+                            <strong>10-point commercial checks</strong>
+                            <p>
+                              Structured checklists covering keyboard traps, color cues, form
+                              labels, and sensory characteristics.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>Review audit trail</strong>
+                            <p>
+                              Record reviewer decisions, pass/fail status, and diagnostic notes with
+                              timestamps.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>Compliance complement</strong>
+                            <p>
+                              Fills the critical testing gaps that automation cannot decide
+                              reliably.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="route-selector-view">
+                        <div className="route-selector-header">
+                          <h2 id="manual-empty-title">Select a website for human review</h2>
+                          <p>
+                            Choose a website to work through the guided commercial accessibility
+                            review checklist.
+                          </p>
+                        </div>
+                        <ul
+                          className="site-list site-select-list"
+                          aria-label="Organization websites"
+                        >
+                          {sites.map((site) => (
+                            <li key={site.id} className="site-select-card">
+                              <div className="site-select-info">
+                                <h3>{site.name}</h3>
+                                <small>{site.origin}</small>
+                                <StatusBadge
+                                  value={site.status === 'active' ? 'verified' : site.status}
+                                />
+                              </div>
+                              <div className="site-select-meta">
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() => chooseSite(site)}
+                                >
+                                  Start review for {site.name} →
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+                {!selectedSite && route === 'evidence' ? (
+                  <section
+                    className="sites-panel evidence-panel"
+                    aria-labelledby="evidence-empty-title"
+                  >
+                    {sites.length === 0 ? (
+                      <div className="route-empty-state">
+                        <div className="empty-icon-wrap" aria-hidden="true">
+                          <AppIcon name="evidence" />
+                        </div>
+                        <p className="eyebrow">Private evidence</p>
+                        <h2 id="evidence-empty-title">No screenshot evidence available</h2>
+                        <p className="empty-desc">
+                          Private, retained screenshots are captured during automated scans to give
+                          developers visual context for each issue occurrence. Screenshots provide
+                          diagnostic evidence; they never replace knowledgeable human evaluation.
+                        </p>
+                        <div className="empty-state-actions">
+                          <a className="button-link primary-button" href="#sites">
+                            Add a website to collect scan evidence
+                          </a>
+                        </div>
+                        <div className="route-feature-cards">
+                          <div className="feature-card">
+                            <strong>Tenant isolation</strong>
+                            <p>
+                              Screenshots are encrypted and accessible only to authorized members of
+                              your organization.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>Time-bound retention</strong>
+                            <p>
+                              Artifacts expire automatically according to your plan quota to keep
+                              data safe and bounded.
+                            </p>
+                          </div>
+                          <div className="feature-card">
+                            <strong>Occurrence mapping</strong>
+                            <p>
+                              Each screenshot is tied directly to the scanned page and element
+                              locator.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="route-selector-view">
+                        <div className="route-selector-header">
+                          <h2 id="evidence-empty-title">Select a website to inspect evidence</h2>
+                          <p>
+                            Choose a website to review private retained screenshot evidence and
+                            visual artifacts.
+                          </p>
+                        </div>
+                        <ul
+                          className="site-list site-select-list"
+                          aria-label="Organization websites"
+                        >
+                          {sites.map((site) => (
+                            <li key={site.id} className="site-select-card">
+                              <div className="site-select-info">
+                                <h3>{site.name}</h3>
+                                <small>{site.origin}</small>
+                                <StatusBadge
+                                  value={site.status === 'active' ? 'verified' : site.status}
+                                />
+                              </div>
+                              <div className="site-select-meta">
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() => chooseSite(site)}
+                                >
+                                  View evidence for {site.name} →
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+                {!selectedSite && ['site-overview', 'site-settings'].includes(route) ? (
+                  <section
+                    className="sites-panel website-list-panel"
+                    aria-labelledby="site-route-select-title"
+                  >
+                    <div className="route-selector-header">
+                      <h2 id="site-route-select-title">
+                        {sites.length === 0 ? 'Add a website to view details' : 'Select a website'}
+                      </h2>
+                      <p>
+                        {sites.length === 0
+                          ? 'Add your public website to manage its settings and monitoring lifecycle.'
+                          : 'Choose a website from your portfolio to view its overview and settings.'}
+                      </p>
+                    </div>
+                    {sites.length === 0 ? (
+                      <div className="empty-state compact-empty">
+                        <a className="button-link primary-button" href="#sites">
+                          Go to Websites
+                        </a>
+                      </div>
+                    ) : (
+                      <ul className="site-list site-select-list" aria-label="Organization websites">
+                        {sites.map((site) => (
+                          <li key={site.id} className="site-select-card">
+                            <div className="site-select-info">
+                              <h3>{site.name}</h3>
+                              <small>{site.origin}</small>
+                              <StatusBadge
+                                value={site.status === 'active' ? 'verified' : site.status}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => chooseSite(site)}
+                            >
+                              Open {site.name} →
                             </button>
                           </li>
                         ))}
@@ -3153,6 +3571,7 @@ export function AccessPulseApp() {
                                 required
                                 minLength={2}
                                 maxLength={100}
+                                placeholder="e.g. Acme Online Store"
                               />
                             </label>
                             <button
@@ -3255,30 +3674,33 @@ export function AccessPulseApp() {
                         id="scans"
                         aria-labelledby="scan-history-title"
                       >
-                        <div>
-                          <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
-                          <p>
-                            Each scan checks a limited set of eligible public pages on the verified
-                            origin. Automated testing detects only a subset of accessibility issues.
-                            Human evaluation is required for a complete assessment.
-                          </p>
+                        <div className="panel-header-action">
+                          <div>
+                            <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
+                            <p>
+                              Each scan checks a limited set of eligible public pages on the verified
+                              origin. Automated testing detects only a subset of accessibility issues.
+                              Human evaluation is required for a complete assessment.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="primary-button"
+                            disabled={
+                              !canManageWorkspace ||
+                              selectedSite.status !== 'active' ||
+                              scanRequesting ||
+                              activeScan
+                            }
+                            onClick={() => void runScan()}
+                          >
+                            {scanRequesting
+                              ? 'Starting scan…'
+                              : activeScan
+                                ? 'Scan in progress'
+                                : 'Scan this website'}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          disabled={
-                            !canManageWorkspace ||
-                            selectedSite.status !== 'active' ||
-                            scanRequesting ||
-                            activeScan
-                          }
-                          onClick={() => void runScan()}
-                        >
-                          {scanRequesting
-                            ? 'Starting scan…'
-                            : activeScan
-                              ? 'Scan in progress'
-                              : 'Scan this website'}
-                        </button>
                         {selectedSite.status !== 'active' ? (
                           <p className="form-error" role="status">
                             Current ownership verification is required before scans can be queued.
@@ -3628,7 +4050,7 @@ export function AccessPulseApp() {
                                     setIssuePage(1);
                                     setIssueSearch(event.target.value);
                                   }}
-                                  placeholder="Rule, title, or route"
+                                  placeholder="Filter by rule, title, or route…"
                                 />
                               </label>
                               <label>
@@ -3677,7 +4099,7 @@ export function AccessPulseApp() {
                                         setIssuePage(1);
                                         setIssueRuleFilter(event.target.value);
                                       }}
-                                      placeholder="image-alt"
+                                      placeholder="e.g. image-alt"
                                     />
                                   </label>
                                   <label>
@@ -3689,7 +4111,7 @@ export function AccessPulseApp() {
                                         setIssuePage(1);
                                         setIssueRouteFilter(event.target.value);
                                       }}
-                                      placeholder="/pricing"
+                                      placeholder="e.g. /products"
                                     />
                                   </label>
                                   <label>
@@ -3741,10 +4163,10 @@ export function AccessPulseApp() {
                                 </p>
                               </div>
                             ) : (
-                              <ul className="scan-history">
+                              <ul className="scan-history issue-card-list">
                                 {issues.map((issue) => (
                                   <li key={issue.id} className="issue-card guided-step-content">
-                                    <span>
+                                    <div className="issue-card-main">
                                       <strong className="guided-step-header">
                                         {issueGuidance(issue).title}
                                       </strong>
@@ -3758,36 +4180,38 @@ export function AccessPulseApp() {
                                       <span className="how-to-fix">
                                         <strong>How to fix</strong> {issueGuidance(issue).steps[0]}
                                       </span>
-                                      <small>
+                                      <small className="issue-status-meta">
                                         <StatusBadge value={issue.status} /> ·{' '}
                                         {issue._count?.occurrences ?? 0} recorded occurrence
                                         {(issue._count?.occurrences ?? 0) === 1 ? '' : 's'}
                                       </small>
-                                    </span>
-                                    <button
-                                      type="button"
-                                      className="secondary-button"
-                                      onClick={() => void viewIssue(issue.id)}
-                                    >
-                                      View problem and fix
-                                    </button>
-                                    <details className="technical-details">
-                                      <summary>Technical details</summary>
-                                      <code>{issue.axeRuleId}</code>
-                                      <span>
-                                        First seen {formatUtcDateTime(issue.firstSeenAt)} · last
-                                        seen {formatUtcDateTime(issue.lastSeenAt)}
-                                      </span>
-                                    </details>
-                                    {canManageWorkspace ? (
+                                    </div>
+                                    <div className="issue-card-actions">
                                       <button
                                         type="button"
                                         className="secondary-button"
-                                        onClick={() => void changeIssueStatus(issue)}
+                                        onClick={() => void viewIssue(issue.id)}
                                       >
-                                        {issue.status === 'ignored' ? 'Unignore' : 'Ignore'}
+                                        View problem and fix
                                       </button>
-                                    ) : null}
+                                      <details className="technical-details">
+                                        <summary>Technical details</summary>
+                                        <code>{issue.axeRuleId}</code>
+                                        <span>
+                                          First seen {formatUtcDateTime(issue.firstSeenAt)} · last
+                                          seen {formatUtcDateTime(issue.lastSeenAt)}
+                                        </span>
+                                      </details>
+                                      {canManageWorkspace ? (
+                                        <button
+                                          type="button"
+                                          className="secondary-button ignore-button"
+                                          onClick={() => void changeIssueStatus(issue)}
+                                        >
+                                          {issue.status === 'ignored' ? 'Unignore' : 'Ignore'}
+                                        </button>
+                                      ) : null}
+                                    </div>
                                   </li>
                                 ))}
                               </ul>
@@ -4075,6 +4499,7 @@ export function AccessPulseApp() {
                                               maxLength={2000}
                                               rows={3}
                                               defaultValue={check.notes ?? ''}
+                                              placeholder="Record testing observations, keyboard traps, or assistive technology behavior…"
                                             />
                                           </label>
                                           <button
