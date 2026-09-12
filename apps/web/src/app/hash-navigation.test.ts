@@ -80,15 +80,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function renderAt(hash: string, withIssue = false) {
+async function renderAt(
+  hash: string,
+  withIssue = false,
+  intercept?: (
+    url: URL,
+    init?: RequestInit,
+  ) => Response | Promise<Response | undefined> | undefined,
+) {
   const browser = browserAt(hash);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', browser);
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: string) => {
+    vi.fn(async (input: string, init?: RequestInit) => {
       await Promise.resolve();
-      const path = new URL(input).pathname;
+      const url = new URL(input);
+      const overridden = await intercept?.(url, init);
+      if (overridden) return overridden;
+      const path = url.pathname;
       let body: unknown;
       if (path === '/v1/auth/session')
         body = {
@@ -160,19 +170,233 @@ async function clickButton(button: ReactTestInstance) {
   const handler = button.props.onClick as () => void;
   await act(async () => {
     handler();
-    await Promise.resolve();
+    for (let attempt = 0; attempt < 12; attempt += 1) await Promise.resolve();
   });
 }
 
 describe('workspace hash navigation', () => {
+  it('refreshes issue lifecycle state when returning from a completed scan', async () => {
+    let issueStatus = 'open';
+    const browser = await renderAt('#sites', true, (url) => {
+      if (url.pathname.endsWith('/issues'))
+        return Response.json({ items: [{ ...issue, status: issueStatus }], total: 1 });
+      return undefined;
+    });
+    await clickButton(
+      renderer!.root.findByProps({ 'aria-label': 'Organization websites' }).findByType('button'),
+    );
+    await act(async () => {
+      browser.location.hash = '#issues';
+      await Promise.resolve();
+    });
+    expect(renderer!.root.findAllByProps({ className: 'status status-open' })).toHaveLength(1);
+    await act(async () => {
+      browser.location.hash = '#scans';
+      await Promise.resolve();
+    });
+    issueStatus = 'fixed';
+    await act(async () => {
+      browser.location.hash = '#issues';
+      await Promise.resolve();
+    });
+    expect(renderer!.root.findAllByProps({ className: 'status status-fixed' })).toHaveLength(1);
+  });
+
+  it('ignores late search responses and keeps the newest filter result', async () => {
+    const pending = new Map<string, (response: Response) => void>();
+    const browser = await renderAt('#sites', true, (url) => {
+      const search = url.searchParams.get('search');
+      if (url.pathname.endsWith('/issues') && search)
+        return new Promise<Response>((resolve) => pending.set(search, resolve));
+      return undefined;
+    });
+    await clickButton(
+      renderer!.root.findByProps({ 'aria-label': 'Organization websites' }).findByType('button'),
+    );
+    await act(async () => {
+      browser.location.hash = '#issues';
+      await Promise.resolve();
+    });
+    const search = () => renderer!.root.findByProps({ type: 'search' });
+    await act(async () => {
+      (search().props.onChange as (event: { target: { value: string } }) => void)({
+        target: { value: 'old' },
+      });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      (search().props.onChange as (event: { target: { value: string } }) => void)({
+        target: { value: 'new' },
+      });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      pending.get('new')!(
+        Response.json({ items: [{ ...issue, normalizedRoute: '/new' }], total: 1 }),
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      pending.get('old')!(
+        Response.json({ items: [{ ...issue, normalizedRoute: '/old' }], total: 1 }),
+      );
+      await Promise.resolve();
+    });
+    const rendered = JSON.stringify(renderer!.toJSON());
+    expect(rendered).toContain('/new');
+    expect(rendered).not.toContain('/old');
+  });
+
+  it('shows request failure with a working retry instead of an empty issues claim', async () => {
+    let fail = true;
+    const browser = await renderAt('#sites', true, (url) => {
+      if (url.pathname.endsWith('/issues') && fail) return Response.json({}, { status: 503 });
+      return undefined;
+    });
+    await clickButton(
+      renderer!.root.findByProps({ 'aria-label': 'Organization websites' }).findByType('button'),
+    );
+    await act(async () => {
+      browser.location.hash = '#issues';
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(renderer!.root.findAllByProps({ role: 'alert' })).toHaveLength(1);
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain('No automated issues match');
+    fail = false;
+    await clickButton(
+      renderer!.root
+        .findAllByType('button')
+        .find((button) => button.children[0] === 'Retry loading issues')!,
+    );
+    expect(renderer!.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+    expect(
+      renderer!.root.findAllByProps({ className: 'issue-card guided-step-content' }),
+    ).toHaveLength(1);
+  });
+
+  it('does not claim sign-out succeeded when the server could not revoke the session', async () => {
+    await renderAt('#overview', false, (url) => {
+      if (url.pathname === '/v1/auth/logout') return Response.json({}, { status: 503 });
+      return undefined;
+    });
+    await clickButton(
+      renderer!.root.findAllByType('button').find((button) => button.children[0] === 'Sign out')!,
+    );
+    expectWorkspace('overview');
+    expect(JSON.stringify(renderer!.root.findByProps({ role: 'alert' }).children)).toContain(
+      'Sign-out could not be confirmed',
+    );
+  });
+
+  it('clears the previous website summary immediately while another website is loading', async () => {
+    const second = { ...site, id: 'site-second', name: 'Second website' };
+    let finishSummary!: (response: Response) => void;
+    await renderAt('#sites', false, (url) => {
+      if (url.pathname === '/v1/sites') return Response.json([site, second]);
+      if (url.pathname === `/v1/sites/${second.id}/dashboard`)
+        return new Promise<Response>((resolve) => {
+          finishSummary = resolve;
+        });
+      if (url.pathname === `/v1/sites/${site.id}/dashboard`)
+        return Response.json({
+          issues: { open: 97, fixed: 0, regressed: 0 },
+          manualReview: { reviewed: 0, total: 0 },
+        });
+      return undefined;
+    });
+    await clickButton(
+      renderer!.root
+        .findByProps({ 'aria-label': 'Organization websites' })
+        .findAllByType('button')[0]!,
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(
+      renderer!.root
+        .findByProps({ 'aria-label': 'Website health summary' })
+        .findAllByType('strong')[0]!.children,
+    ).toEqual(['97']);
+    await act(async () => {
+      const selector = renderer!.root
+        .findAllByType('select')
+        .find((select) => select.props.value === site.id)!;
+      (selector.props.onChange as (event: { target: { value: string } }) => void)({
+        target: { value: second.id },
+      });
+      await Promise.resolve();
+    });
+    expect(renderer!.root.findAllByProps({ 'aria-label': 'Website health summary' })).toHaveLength(
+      0,
+    );
+    await act(async () => {
+      finishSummary(
+        Response.json({
+          issues: { open: 2, fixed: 0, regressed: 0 },
+          manualReview: { reviewed: 0, total: 0 },
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(
+      renderer!.root
+        .findByProps({ 'aria-label': 'Website health summary' })
+        .findAllByType('strong')[0]!.children,
+    ).toEqual(['2']);
+  });
+
+  it('lets the newly selected website load scan history while the previous request is slow', async () => {
+    const second = { ...site, id: 'site-second', name: 'Second website' };
+    let finishOld!: (response: Response) => void;
+    let secondRequested = false;
+    await renderAt('#sites', false, (url) => {
+      if (url.pathname === '/v1/sites') return Response.json([site, second]);
+      if (url.pathname === `/v1/sites/${site.id}/scans`)
+        return new Promise<Response>((resolve) => {
+          finishOld = resolve;
+        });
+      if (url.pathname === `/v1/sites/${second.id}/scans`) secondRequested = true;
+      return undefined;
+    });
+    await clickButton(
+      renderer!.root
+        .findByProps({ 'aria-label': 'Organization websites' })
+        .findAllByType('button')[0]!,
+    );
+    await act(async () => {
+      const selector = renderer!.root
+        .findAllByType('select')
+        .find((select) => select.props.value === site.id)!;
+      (selector.props.onChange as (event: { target: { value: string } }) => void)({
+        target: { value: second.id },
+      });
+      await Promise.resolve();
+    });
+    expect(secondRequested).toBe(true);
+    await act(async () => {
+      finishOld(Response.json({ items: [], total: 99 }));
+      await Promise.resolve();
+    });
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain('Page 1 of 5');
+  });
+
   it('shows a practical fix and opens evidence without expanding technical details', async () => {
-    const browser = await renderAt('#issues', true);
+    const browser = await renderAt('#sites', true);
     const popup = { opener: {}, location: { replace: vi.fn() }, close: vi.fn() };
     const open = vi.fn(() => popup);
     Object.assign(browser, { open });
     await clickButton(
       renderer!.root.findByProps({ 'aria-label': 'Organization websites' }).findByType('button'),
     );
+    await act(async () => {
+      browser.location.hash = '#issues';
+      await Promise.resolve();
+    });
     await clickButton(
       renderer!.root
         .findAllByType('button')
@@ -240,9 +464,13 @@ describe('workspace hash navigation', () => {
   it.each(['scans', 'issues', 'manual-review', 'evidence'] as const)(
     'opens the selected website’s %s without leaking other sections',
     async (route) => {
-      await renderAt(`#${route}`);
+      const browser = await renderAt('#sites');
       const list = renderer!.root.findByProps({ 'aria-label': 'Organization websites' });
       await clickButton(list.findByType('button'));
+      await act(async () => {
+        browser.location.hash = `#${route}`;
+        await Promise.resolve();
+      });
       expectWorkspace(route);
       expect(renderer!.root.findAllByProps({ id: route })).toHaveLength(1);
       for (const other of ['scans', 'issues', 'manual-review', 'evidence']) {

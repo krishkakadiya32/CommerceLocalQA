@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('../apps/worker/node_modules/playwright');
+const axe = require('../apps/worker/node_modules/axe-core');
 
 const isWindows = process.platform === 'win32';
 const PORT = 3005;
@@ -28,6 +29,25 @@ async function waitForServer(url, timeoutMs = 25000) {
     await new Promise((r) => setTimeout(r, 400));
   }
   throw new Error(`Server failed to start at ${url} within ${timeoutMs}ms`);
+}
+
+async function checkAccessibility(page, label) {
+  await page.addScriptTag({ content: axe.source });
+  const violations = await page.evaluate(async () => {
+    const results = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+    });
+    return results.violations.map(({ id, impact, nodes }) => ({
+      id,
+      impact,
+      targets: nodes.map(({ target }) => target.join(' ')).slice(0, 3),
+      count: nodes.length,
+    }));
+  });
+  if (violations.length) {
+    throw new Error(`${label} accessibility violations: ${JSON.stringify(violations)}`);
+  }
+  console.log(`✅ ${label}: axe-core WCAG 2.1 A/AA checks passed`);
 }
 
 // Mock payloads for commercial SaaS testing
@@ -454,6 +474,7 @@ async function runQA() {
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
       if (overflow) throw new Error('Desktop public landing has horizontal overflow');
+      await checkAccessibility(page, 'Desktop public landing');
 
       // Test auth mode switching
       await page.click('button:has-text("Get started")');
@@ -509,6 +530,7 @@ async function runQA() {
       );
       if (scrollWidth > 320)
         throw new Error(`Mobile 320px public landing overflow: ${scrollWidth} > 320`);
+      await checkAccessibility(page, 'Mobile public landing');
 
       const shot = join(ARTIFACT_DIR, 'logged-out-320px.png');
       await page.screenshot({ path: shot, fullPage: true });
@@ -546,6 +568,7 @@ async function runQA() {
       const workspaceHeading = await page.textContent('h1#dashboard-title');
       console.log(`Authenticated workspace title: "${workspaceHeading.trim()}"`);
       if (!workspaceHeading.includes('Acme Commerce')) throw new Error('Workspace title mismatch');
+      await checkAccessibility(page, 'Desktop dashboard');
 
       // Verify Header Live Scan Tracker Badge
       const hasLiveScanBadge = (await page.locator('.header-live-scan-badge').count()) > 0;
@@ -640,10 +663,9 @@ async function runQA() {
       console.log(`Impact filter pills count: ${pillCount}`);
       if (pillCount < 5) throw new Error(`Expected at least 5 impact pills, got ${pillCount}`);
 
-      // Verify pill count badges
-      const badgeCount = await page.locator('.impact-pill .pill-count').count();
-      console.log(`Pill count badges rendered: ${badgeCount}`);
-      if (badgeCount < 4) throw new Error('Missing pill count badges');
+      // Counts derived from one page of results must not masquerade as website totals.
+      if ((await page.locator('.impact-pill .pill-count').count()) !== 0)
+        throw new Error('Severity filter shows unscoped counts');
 
       // Click "Critical" pill to filter
       await page.click('.impact-pill-critical');
@@ -653,6 +675,12 @@ async function runQA() {
       );
       console.log(`Critical pill active state after click: ${isCriticalActive}`);
       if (!isCriticalActive) throw new Error('Critical pill did not become active');
+      if (
+        !(await page.locator('.impact-pill-critical').getAttribute('aria-pressed'))?.includes(
+          'true',
+        )
+      )
+        throw new Error('Critical filter state is not exposed accessibly');
 
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
@@ -668,6 +696,7 @@ async function runQA() {
       console.log(`Remediation grid present: ${remediationGridCount > 0}`);
       if (remediationGridCount === 0)
         throw new Error('Remediation grid not displayed in issue detail');
+      await checkAccessibility(page, 'Desktop issue detail');
 
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
@@ -726,8 +755,28 @@ async function runQA() {
 
     // 2.3 Mobile Viewport (320x640) - Authenticated (Crucial Constraint!)
     {
+      console.log('\n--- 2.3 Mobile Viewport (390x844) - Authenticated ---');
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await setupApiRoutes(page, true);
+      await page.goto(BASE_URL + '#sites', { waitUntil: 'networkidle' });
+      await page.click('.site-row');
+      for (const route of ['site-overview', 'issues', 'organization', 'profile', 'security']) {
+        await page.evaluate((next) => {
+          window.location.hash = '#' + next;
+        }, route);
+        await page.waitForTimeout(200);
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (width > 390) throw new Error(`390px #${route} overflows to ${width}px`);
+      }
+      await context.close();
+      console.log('✅ 390px customer and account routes have no horizontal overflow');
+    }
+
+    // 2.4 Mobile Viewport (320x640) - Authenticated (Crucial Constraint!)
+    {
       console.log(
-        '\n--- 2.3 Mobile Viewport (320x640) - Authenticated Zero-Overflow Validation ---',
+        '\n--- 2.4 Mobile Viewport (320x640) - Authenticated Zero-Overflow Validation ---',
       );
       const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
       const page = await context.newPage();
@@ -744,8 +793,20 @@ async function runQA() {
       await page.click('.site-row');
       await page.waitForTimeout(200);
 
-      // Verify zero overflow across EVERY authenticated route at 320px
-      const routesToTest = ['overview', 'sites', 'site-overview', 'scans', 'issues', 'billing'];
+      // Verify zero overflow across every customer and account route at 320px.
+      const routesToTest = [
+        'overview',
+        'sites',
+        'site-overview',
+        'scans',
+        'issues',
+        'manual-review',
+        'evidence',
+        'billing',
+        'organization',
+        'profile',
+        'security',
+      ];
       for (const route of routesToTest) {
         await page.evaluate((r) => {
           window.location.hash = '#' + r;
@@ -814,6 +875,7 @@ async function runQA() {
       );
       if (issueDetailOverflow)
         throw new Error('Mobile 320px issue detail view has horizontal overflow');
+      await checkAccessibility(page, 'Mobile issue detail');
 
       // Check visible touch targets on 320px
       const visibleButtonHeights = await page.evaluate(() => {
@@ -841,7 +903,7 @@ async function runQA() {
     }
 
     await browser.close();
-    console.log('\n🎉 ALL REAL END-TO-END BROWSER QA CHECKS PASSED PERFECTLY!');
+    console.log('\n✅ Mocked production browser QA passed');
   } finally {
     console.log('Stopping Next.js production server...');
     if (isWindows) {

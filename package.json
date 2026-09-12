@@ -25,7 +25,7 @@
     "db": "pnpm db:validate",
     "db:migrate": "pnpm --filter @accesspulse/db db:migrate",
     "db:migrate:deploy": "pnpm --filter @accesspulse/db db:migrate:deploy",
-    "docker:up": "docker compose up -d --wait postgres redis minio minio-init",
+    "docker:up": "docker compose up -d --wait postgres redis minio && docker compose run --rm minio-init",
     "docker:down": "docker compose down",
     "security:secrets": "node scripts/secret-scan.mjs",
     "security:dependencies": "pnpm audit --prod --audit-level high",

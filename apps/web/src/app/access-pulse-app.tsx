@@ -21,7 +21,7 @@ interface WorkspacePageCopy {
   eyebrow: string;
   title: string;
   description: string;
-  action?: string;
+  action?: string | undefined;
 }
 
 function workspacePageCopy(
@@ -558,7 +558,7 @@ function CommerceMonitoringScene() {
             <div className="preview-heading">
               <span>
                 <small>Accessibility intelligence</small>
-                <strong>Storefront monitoring</strong>
+                <strong>Continuous accessibility</strong>
               </span>
               <span className="preview-verified">Verified origin</span>
             </div>
@@ -626,31 +626,8 @@ function CommerceMonitoringScene() {
         </div>
       </div>
 
-      <div className="storefront-object">
-        <span className="store-roof" />
-        <span className="store-awning">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="store-window">
-          <svg viewBox="0 0 48 48" role="presentation">
-            <path d="M12 14h4l4 18h17l4-12H19M23 38h.1M36 38h.1" />
-          </svg>
-        </span>
-        <span className="store-door" />
-      </div>
-      <div className="package-object">
-        <span className="package-tape" />
-        <span className="package-label">AP</span>
-      </div>
       <div className="shield-object">
         <AppIcon name="check" />
-      </div>
-      <div className="shopping-bag-object">
-        <span />
-        <AppIcon name="shield" />
       </div>
     </div>
   );
@@ -811,6 +788,14 @@ export function AccessPulseApp() {
   const [sites, setSites] = useState<SitePayload[]>([]);
   const [selectedSite, setSelectedSite] = useState<SitePayload | null>(null);
   const selectedSiteIdRef = useRef<string | null>(null);
+  const siteGenerationRef = useRef(0);
+  const workspaceRequestRef = useRef(0);
+  const workspaceTransitionRef = useRef(false);
+  const activeWorkspaceRef = useRef<string | null>(null);
+  const issueRequestRef = useRef(0);
+  const summaryRequestRef = useRef(0);
+  const scanRequestRef = useRef(0);
+  const issueDetailRequestRef = useRef(0);
   const [challenge, setChallenge] = useState<VerificationChallenge | null>(null);
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
   const [scans, setScans] = useState<ScanPayload[]>([]);
@@ -819,10 +804,13 @@ export function AccessPulseApp() {
   const [latestScanDetail, setLatestScanDetail] = useState<ScanPayload | null>(null);
   const latestScanDetailRef = useRef<ScanPayload | null>(null);
   const viewedScanIdRef = useRef<string | null>(null);
-  const isRefreshingScansRef = useRef(false);
+  const scanRequestsInFlight = useRef(new Set<string>());
   const [issues, setIssues] = useState<IssuePayload[]>([]);
   const [issueTotal, setIssueTotal] = useState(0);
-  const [unfilteredIssueTotal, setUnfilteredIssueTotal] = useState(0);
+  const [issuesLoading, setIssuesLoading] = useState(false);
+  const [issuesError, setIssuesError] = useState<string | null>(null);
+  const [scansError, setScansError] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
   const [issuePage, setIssuePage] = useState(1);
   const [selectedIssue, setSelectedIssue] = useState<IssuePayload | null>(null);
   const [siteDashboard, setSiteDashboard] = useState<SiteDashboardPayload | null>(null);
@@ -894,9 +882,9 @@ export function AccessPulseApp() {
     setPendingAction((current) => (current === action ? null : current));
   }
 
-  function chooseSite(site: SitePayload): void {
-    selectedSiteIdRef.current = site.id;
-    setSelectedSite(site);
+  const clearSiteData = useCallback(() => {
+    siteGenerationRef.current += 1;
+    issueDetailRequestRef.current += 1;
     setScanPage(1);
     setIssuePage(1);
     setSelectedIssue(null);
@@ -904,14 +892,31 @@ export function AccessPulseApp() {
     setVerificationMessage(null);
     setCopyConfirmed(false);
     setScans([]);
+    setScanTotal(0);
     setIssues([]);
     setIssueTotal(0);
-    setUnfilteredIssueTotal(0);
+    setIssuesLoading(false);
+    setIssuesError(null);
+    setScansError(null);
+    setSummaryError(null);
+    setSiteDashboard(null);
     setManualChecks(null);
     setLatestScanDetail(null);
     latestScanDetailRef.current = null;
     viewedScanIdRef.current = null;
     scanIdempotencyKey.current = null;
+    setConfirmationIntent(null);
+  }, []);
+
+  function chooseSite(site: SitePayload): void {
+    clearSiteData();
+    selectedSiteIdRef.current = site.id;
+    setSelectedSite(site);
+    setIssueStatusFilter('');
+    setIssueImpactFilter('');
+    setIssueRuleFilter('');
+    setIssueRouteFilter('');
+    setIssueSearch('');
     try {
       window.sessionStorage?.setItem(`accesspulse:site:${session?.activeOrganizationId}`, site.id);
     } catch {
@@ -935,63 +940,83 @@ export function AccessPulseApp() {
     }
   }
 
-  const loadWorkspace = useCallback(async (payload: SessionPayload) => {
-    setSession(payload);
-    if (payload.user.emailVerificationRequired && !payload.user.emailVerifiedAt) {
-      setDashboard(null);
-      setBilling(null);
-      setSites([]);
-      setSelectedSite(null);
-      setScans([]);
-      setIssues([]);
-      setSiteDashboard(null);
-      setManualChecks(null);
-      setLatestScanDetail(null);
-      latestScanDetailRef.current = null;
-      setSelectedIssue(null);
-      return;
-    }
-    if (!payload.activeOrganizationId) {
-      setDashboard(null);
-      setBilling(null);
-      setSites([]);
-      setSelectedSite(null);
-      setScans([]);
-      setIssues([]);
-      setSiteDashboard(null);
-      setManualChecks(null);
-      setLatestScanDetail(null);
-      latestScanDetailRef.current = null;
-      setSelectedIssue(null);
-      return;
-    }
-    const [nextDashboard, sites, nextBilling] = await Promise.all([
-      apiRequest<DashboardPayload>('/v1/dashboard'),
-      apiRequest<SitePayload[]>('/v1/sites'),
-      apiRequest<BillingPayload>('/v1/billing').catch(() => null),
-    ]);
-    setDashboard(nextDashboard);
-    setBilling(nextBilling);
-    setSites(sites);
-    let rememberedSite: string | null = null;
-    try {
-      rememberedSite =
-        typeof window === 'undefined'
-          ? null
-          : (window.sessionStorage?.getItem(`accesspulse:site:${payload.activeOrganizationId}`) ??
-            null);
-    } catch {
-      /* Storage is an optional convenience, never an authorization source. */
-    }
-    setSelectedSite(
-      (current) => sites.find(({ id }) => id === (current?.id ?? rememberedSite)) ?? null,
-    );
-  }, []);
+  const loadWorkspace = useCallback(
+    async (payload: SessionPayload, requestId: number) => {
+      if (workspaceRequestRef.current !== requestId) return;
+      if (activeWorkspaceRef.current !== payload.activeOrganizationId) {
+        activeWorkspaceRef.current = payload.activeOrganizationId;
+        selectedSiteIdRef.current = null;
+        setSelectedSite(null);
+        clearSiteData();
+      }
+      setSession(payload);
+      if (payload.user.emailVerificationRequired && !payload.user.emailVerifiedAt) {
+        setDashboard(null);
+        setBilling(null);
+        setSites([]);
+        setSelectedSite(null);
+        setScans([]);
+        setIssues([]);
+        setSiteDashboard(null);
+        setManualChecks(null);
+        setLatestScanDetail(null);
+        latestScanDetailRef.current = null;
+        setSelectedIssue(null);
+        return;
+      }
+      if (!payload.activeOrganizationId) {
+        setDashboard(null);
+        setBilling(null);
+        setSites([]);
+        setSelectedSite(null);
+        setScans([]);
+        setIssues([]);
+        setSiteDashboard(null);
+        setManualChecks(null);
+        setLatestScanDetail(null);
+        latestScanDetailRef.current = null;
+        setSelectedIssue(null);
+        return;
+      }
+      const [nextDashboard, sites, nextBilling] = await Promise.all([
+        apiRequest<DashboardPayload>('/v1/dashboard'),
+        apiRequest<SitePayload[]>('/v1/sites'),
+        apiRequest<BillingPayload>('/v1/billing').catch(() => null),
+      ]);
+      if (workspaceRequestRef.current !== requestId) return;
+      setDashboard(nextDashboard);
+      setBilling(nextBilling);
+      setSites(sites);
+      let rememberedSite: string | null = null;
+      try {
+        rememberedSite =
+          typeof window === 'undefined'
+            ? null
+            : (window.sessionStorage?.getItem(`accesspulse:site:${payload.activeOrganizationId}`) ??
+              null);
+      } catch {
+        /* Storage is an optional convenience, never an authorization source. */
+      }
+      setSelectedSite(
+        (current) =>
+          sites.find(({ id }) => id === (current?.id ?? rememberedSite)) ??
+          sites.find((s) => s.status === 'active') ??
+          sites[0] ??
+          null,
+      );
+    },
+    [clearSiteData],
+  );
 
-  const refreshSession = useCallback(async () => {
-    const payload = await apiRequest<SessionPayload>('/v1/auth/session');
-    await loadWorkspace(payload);
-  }, [loadWorkspace]);
+  const refreshSession = useCallback(
+    async (duringTransition = false) => {
+      if (workspaceTransitionRef.current && !duringTransition) return;
+      const requestId = ++workspaceRequestRef.current;
+      const payload = await apiRequest<SessionPayload>('/v1/auth/session');
+      await loadWorkspace(payload, requestId);
+    },
+    [loadWorkspace],
+  );
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1030,10 +1055,12 @@ export function AccessPulseApp() {
   }, [refreshSession]);
 
   const loadAccount = useCallback(async () => {
+    const requestId = workspaceRequestRef.current;
     const [nextProfile, nextSessions] = await Promise.all([
       apiRequest<ProfilePayload>('/v1/profile'),
       apiRequest<AccountSessionPayload[]>('/v1/profile/sessions'),
     ]);
+    if (workspaceTransitionRef.current || requestId !== workspaceRequestRef.current) return;
     setProfile(nextProfile);
     setAccountSessions(nextSessions);
   }, []);
@@ -1049,13 +1076,21 @@ export function AccessPulseApp() {
   }, [accountView, loadAccount, session]);
 
   const refreshScans = useCallback(async (siteId: string, page = 1) => {
-    if (isRefreshingScansRef.current) return;
-    isRefreshingScansRef.current = true;
+    const generation = siteGenerationRef.current;
+    const key = `${generation}:${siteId}:${page}`;
+    if (selectedSiteIdRef.current !== siteId || scanRequestsInFlight.current.has(key)) return;
+    scanRequestsInFlight.current.add(key);
+    const requestId = ++scanRequestRef.current;
+    const current = () =>
+      selectedSiteIdRef.current === siteId &&
+      siteGenerationRef.current === generation &&
+      scanRequestRef.current === requestId;
     try {
       const history = await apiRequest<ScanListPayload>(
         `/v1/sites/${siteId}/scans?page=${page}&limit=20`,
       );
-      if (selectedSiteIdRef.current !== siteId) return;
+      if (!current()) return;
+      setScansError(null);
       setScans(history.items);
       setScanTotal(history.total);
       const targetScanId =
@@ -1075,12 +1110,20 @@ export function AccessPulseApp() {
         return;
       }
       const detail = await apiRequest<ScanPayload>(`/v1/scans/${targetScanId}`);
-      if (selectedSiteIdRef.current === siteId) {
+      if (
+        current() &&
+        (viewedScanIdRef.current === null || viewedScanIdRef.current === targetScanId)
+      ) {
         latestScanDetailRef.current = detail;
         setLatestScanDetail(detail);
       }
+    } catch {
+      if (current())
+        setScansError(
+          'Scan history could not be refreshed. The last loaded results may be out of date.',
+        );
     } finally {
-      isRefreshingScansRef.current = false;
+      scanRequestsInFlight.current.delete(key);
     }
   }, []);
 
@@ -1096,33 +1139,63 @@ export function AccessPulseApp() {
       sort = 'lastSeen',
       direction = 'desc',
     ) => {
+      if (selectedSiteIdRef.current !== siteId) return;
+      const generation = siteGenerationRef.current;
+      const requestId = ++issueRequestRef.current;
+      const current = () =>
+        selectedSiteIdRef.current === siteId &&
+        siteGenerationRef.current === generation &&
+        issueRequestRef.current === requestId;
+      setIssuesLoading(true);
+      setIssuesError(null);
       const query = new URLSearchParams({ page: String(page), limit: '25', sort, direction });
       if (status) query.set('status', status);
       if (impact) query.set('impact', impact);
       if (rule) query.set('rule', rule);
       if (route) query.set('route', route);
       if (search) query.set('search', search);
-      const payload = await apiRequest<IssueListPayload>(
-        `/v1/sites/${siteId}/issues?${query.toString()}`,
-      );
-      if (selectedSiteIdRef.current !== siteId) return;
-      setIssues(payload.items);
-      setIssueTotal(payload.total);
-      if (!status && !impact && !rule && !route && !search) {
-        setUnfilteredIssueTotal(payload.total);
+      try {
+        const payload = await apiRequest<IssueListPayload>(
+          `/v1/sites/${siteId}/issues?${query.toString()}`,
+        );
+        if (!current()) return;
+        setIssues(payload.items);
+        setIssueTotal(payload.total);
+      } catch {
+        if (current())
+          setIssuesError(
+            'Issues could not be loaded. Retry before drawing conclusions from these results.',
+          );
+      } finally {
+        if (current()) setIssuesLoading(false);
       }
     },
     [],
   );
 
   const refreshSiteDashboard = useCallback(async (siteId: string) => {
-    const [siteSummary, checklist] = await Promise.all([
-      apiRequest<SiteDashboardPayload>(`/v1/sites/${siteId}/dashboard`),
-      apiRequest<ManualCheckListPayload>(`/v1/sites/${siteId}/manual-checks`),
-    ]);
     if (selectedSiteIdRef.current !== siteId) return;
-    setSiteDashboard(siteSummary);
-    setManualChecks(checklist);
+    const generation = siteGenerationRef.current;
+    const requestId = ++summaryRequestRef.current;
+    const current = () =>
+      selectedSiteIdRef.current === siteId &&
+      siteGenerationRef.current === generation &&
+      summaryRequestRef.current === requestId;
+    try {
+      const [siteSummary, checklist] = await Promise.all([
+        apiRequest<SiteDashboardPayload>(`/v1/sites/${siteId}/dashboard`),
+        apiRequest<ManualCheckListPayload>(`/v1/sites/${siteId}/manual-checks`),
+      ]);
+      if (!current()) return;
+      setSummaryError(null);
+      setSiteDashboard(siteSummary);
+      setManualChecks(checklist);
+    } catch {
+      if (current())
+        setSummaryError(
+          'Website summary and human checks could not be refreshed. Try again before relying on these counts.',
+        );
+    }
   }, []);
 
   const latestFinishedScanId =
@@ -1137,25 +1210,28 @@ export function AccessPulseApp() {
   }, [selectedSite?.id]);
 
   useEffect(() => {
-    if (route !== 'issues') setSelectedIssue(null);
+    if (route !== 'issues') {
+      issueDetailRequestRef.current += 1;
+      setSelectedIssue(null);
+    }
   }, [route]);
 
+  const selectedWebsiteId = selectedSite?.id ?? null;
+  const siteDetailsReady = route !== 'sites';
   useEffect(() => {
-    if (!selectedSite) {
-      setScans([]);
-      setLatestScanDetail(null);
-      latestScanDetailRef.current = null;
-      setIssues([]);
-      setSiteDashboard(null);
-      setManualChecks(null);
-      setSelectedIssue(null);
-      return;
-    }
-    void refreshScans(selectedSite.id, scanPage).catch(() => {
-      if (selectedSiteIdRef.current === selectedSite.id) setScans([]);
-    });
+    if (!selectedWebsiteId || !siteDetailsReady) return;
+    void refreshScans(selectedWebsiteId, scanPage);
+    const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void refreshScans(selectedWebsiteId, scanPage);
+    }, 2_000);
+    return () => window.clearInterval(interval);
+  }, [refreshScans, scanPage, selectedWebsiteId, siteDetailsReady]);
+
+  useEffect(() => {
+    if (!selectedWebsiteId || route !== 'issues') return;
     void refreshIssues(
-      selectedSite.id,
+      selectedWebsiteId,
       issuePage,
       issueStatusFilter,
       issueImpactFilter,
@@ -1164,17 +1240,7 @@ export function AccessPulseApp() {
       issueSearch,
       issueSort,
       issueDirection,
-    ).catch(() => {
-      if (selectedSiteIdRef.current === selectedSite.id) setIssues([]);
-    });
-    void refreshSiteDashboard(selectedSite.id).catch(() => {
-      if (selectedSiteIdRef.current === selectedSite.id) setSiteDashboard(null);
-    });
-    const interval = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void refreshScans(selectedSite.id, scanPage).catch(() => undefined);
-    }, 2_000);
-    return () => window.clearInterval(interval);
+    );
   }, [
     issueDirection,
     issueImpactFilter,
@@ -1186,11 +1252,13 @@ export function AccessPulseApp() {
     issueStatusFilter,
     latestFinishedScanId,
     refreshIssues,
-    refreshScans,
-    refreshSiteDashboard,
-    scanPage,
-    selectedSite,
+    route,
+    selectedWebsiteId,
   ]);
+
+  useEffect(() => {
+    if (selectedWebsiteId && siteDetailsReady) void refreshSiteDashboard(selectedWebsiteId);
+  }, [latestFinishedScanId, refreshSiteDashboard, selectedWebsiteId, siteDetailsReady]);
 
   async function submitAuthentication(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -1374,7 +1442,7 @@ export function AccessPulseApp() {
     if (issue.status !== 'ignored') {
       setConfirmationIntent({
         kind: 'ignore-issue',
-        title: `Ignore ${issue.axeRuleId}?`,
+        title: `Ignore “${issueGuidance(issue).title}”?`,
         description:
           'Ignoring removes this finding from the active workflow. It does not fix the issue or indicate accessibility compliance.',
         issue,
@@ -1386,12 +1454,15 @@ export function AccessPulseApp() {
 
   async function persistIssueStatus(issue: IssuePayload): Promise<void> {
     if (!selectedSite) return;
+    const generation = siteGenerationRef.current;
+    const detailRequest = issueDetailRequestRef.current;
     setError(null);
     try {
       await apiRequest(`/v1/issues/${issue.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ action: issue.status === 'ignored' ? 'unignore' : 'ignore' }),
       });
+      if (siteGenerationRef.current !== generation) return;
       await Promise.all([
         refreshIssues(
           selectedSite.id,
@@ -1408,7 +1479,12 @@ export function AccessPulseApp() {
         refreshSession(),
       ]);
       if (selectedIssue?.id === issue.id) {
-        setSelectedIssue(await apiRequest<IssuePayload>(`/v1/issues/${issue.id}`));
+        const updated = await apiRequest<IssuePayload>(`/v1/issues/${issue.id}`);
+        if (
+          siteGenerationRef.current === generation &&
+          issueDetailRequestRef.current === detailRequest
+        )
+          setSelectedIssue(updated);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Issue update failed.');
@@ -1417,28 +1493,41 @@ export function AccessPulseApp() {
 
   async function viewIssue(issueId: string): Promise<void> {
     const siteId = selectedSiteIdRef.current;
+    const generation = siteGenerationRef.current;
+    const requestId = ++issueDetailRequestRef.current;
+    const current = () =>
+      selectedSiteIdRef.current === siteId &&
+      generation === siteGenerationRef.current &&
+      requestId === issueDetailRequestRef.current;
     setError(null);
     setSelectedIssue(null);
     try {
       const issue = await apiRequest<IssuePayload>(`/v1/issues/${issueId}`);
-      if (selectedSiteIdRef.current === siteId) setSelectedIssue(issue);
+      if (current()) setSelectedIssue(issue);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Issue detail failed to load.');
+      if (current())
+        setError(caught instanceof Error ? caught.message : 'Issue detail failed to load.');
     }
   }
 
   async function viewScan(scanId: string): Promise<void> {
     const siteId = selectedSiteIdRef.current;
+    const generation = siteGenerationRef.current;
     setError(null);
     viewedScanIdRef.current = scanId;
     try {
       const scan = await apiRequest<ScanPayload>(`/v1/scans/${scanId}`);
-      if (selectedSiteIdRef.current === siteId && viewedScanIdRef.current === scanId) {
+      if (
+        selectedSiteIdRef.current === siteId &&
+        viewedScanIdRef.current === scanId &&
+        generation === siteGenerationRef.current
+      ) {
         latestScanDetailRef.current = scan;
         setLatestScanDetail(scan);
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Scan detail failed to load.');
+      if (siteGenerationRef.current === generation && viewedScanIdRef.current === scanId)
+        setError(caught instanceof Error ? caught.message : 'Scan detail failed to load.');
     }
   }
 
@@ -1525,9 +1614,13 @@ export function AccessPulseApp() {
 
   async function switchOrganization(organizationId: string): Promise<void> {
     if (!beginAction('switch-organization')) return;
+    workspaceTransitionRef.current = true;
+    workspaceRequestRef.current += 1;
+    setLoading(true);
     setError(null);
     selectedSiteIdRef.current = null;
     setSelectedSite(null);
+    clearSiteData();
     try {
       await apiRequest('/v1/auth/active-organization', {
         method: 'POST',
@@ -1536,16 +1629,36 @@ export function AccessPulseApp() {
       setChallenge(null);
       setVerificationMessage(null);
       setScans([]);
-      await refreshSession();
+      await refreshSession(true);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Workspace switching failed.');
     } finally {
+      workspaceTransitionRef.current = false;
+      setLoading(false);
       finishAction('switch-organization');
     }
   }
 
   async function signOut(): Promise<void> {
-    await apiRequest('/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
+    if (!beginAction('sign-out')) return;
+    workspaceTransitionRef.current = true;
+    workspaceRequestRef.current += 1;
+    setError(null);
+    try {
+      await apiRequest('/v1/auth/logout', { method: 'POST' });
+    } catch (caught) {
+      if (!(caught instanceof ApiRequestError && caught.status === 401)) {
+        setError(
+          'Sign-out could not be confirmed. You may still be signed in. Check your connection and try again.',
+        );
+        workspaceTransitionRef.current = false;
+        finishAction('sign-out');
+        return;
+      }
+    }
+    workspaceRequestRef.current += 1;
+    activeWorkspaceRef.current = null;
+    clearSiteData();
     setSession(null);
     setDashboard(null);
     setBilling(null);
@@ -1563,6 +1676,9 @@ export function AccessPulseApp() {
     setChallenge(null);
     selectedSiteIdRef.current = null;
     viewedScanIdRef.current = null;
+    setAccountMessage(null);
+    workspaceTransitionRef.current = false;
+    finishAction('sign-out');
   }
 
   async function startCheckout(plan: 'starter' | 'growth' | 'agency'): Promise<void> {
@@ -1637,16 +1753,17 @@ export function AccessPulseApp() {
     setError(null);
     const element = event.currentTarget;
     const form = new FormData(element);
+    const organizationId = activeWorkspaceRef.current;
     try {
       const site = await apiRequest<SitePayload>('/v1/sites', {
         method: 'POST',
         body: JSON.stringify({ name: formText(form, 'name'), url: formText(form, 'url') }),
       });
+      if (workspaceTransitionRef.current || activeWorkspaceRef.current !== organizationId) return;
       element.reset();
       chooseSite(site);
       setVerificationMessage('Website added. Get your verification tag to continue.');
       await refreshSession();
-      setSelectedSite(site);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Website creation failed.');
     } finally {
@@ -1659,14 +1776,15 @@ export function AccessPulseApp() {
     if (!selectedSite || !beginAction('update-site')) return;
     setError(null);
     const form = new FormData(event.currentTarget);
+    const generation = siteGenerationRef.current;
     try {
       const site = await apiRequest<SitePayload>(`/v1/sites/${selectedSite.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ name: formText(form, 'name') }),
       });
+      if (siteGenerationRef.current !== generation) return;
       setSelectedSite(site);
       await refreshSession();
-      setSelectedSite(site);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Website update failed.');
     } finally {
@@ -1676,6 +1794,7 @@ export function AccessPulseApp() {
 
   async function requestVerification(): Promise<void> {
     if (!selectedSite || !beginAction('request-verification')) return;
+    const generation = siteGenerationRef.current;
     setError(null);
     setVerificationMessage(null);
     try {
@@ -1683,11 +1802,13 @@ export function AccessPulseApp() {
         `/v1/sites/${selectedSite.id}/verification`,
         { method: 'POST' },
       );
+      if (siteGenerationRef.current !== generation) return;
       setChallenge(next);
       setVerificationMessage('New challenge created. Add this exact meta tag to the home page.');
       await refreshSession();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Challenge creation failed.');
+      if (siteGenerationRef.current === generation)
+        setError(caught instanceof Error ? caught.message : 'Challenge creation failed.');
     } finally {
       finishAction('request-verification');
     }
@@ -1695,13 +1816,16 @@ export function AccessPulseApp() {
 
   async function checkVerification(): Promise<void> {
     if (!selectedSite || !beginAction('check-verification')) return;
+    const generation = siteGenerationRef.current;
     setError(null);
     setVerificationMessage(null);
     try {
       await apiRequest(`/v1/sites/${selectedSite.id}/verification/check`, { method: 'POST' });
+      if (siteGenerationRef.current !== generation) return;
       setVerificationMessage('Ownership verified. AccessPulse will request reverification later.');
       await refreshSession();
     } catch (caught) {
+      if (siteGenerationRef.current !== generation) return;
       setError(caught instanceof Error ? caught.message : 'Verification check failed.');
       await refreshSession().catch(() => undefined);
     } finally {
@@ -1758,6 +1882,7 @@ export function AccessPulseApp() {
     if (!selectedSite || selectedSite.status !== 'active' || activeScan || !beginAction('run-scan'))
       return;
     setError(null);
+    const generation = siteGenerationRef.current;
     setScanRequesting(true);
     viewedScanIdRef.current = null;
     scanIdempotencyKey.current ??= crypto.randomUUID();
@@ -1767,6 +1892,7 @@ export function AccessPulseApp() {
         headers: { 'Idempotency-Key': scanIdempotencyKey.current },
         body: JSON.stringify({}),
       });
+      if (siteGenerationRef.current !== generation) return;
       scanIdempotencyKey.current = null;
       setScanPage(1);
       setIssuePage(1);
@@ -2379,12 +2505,7 @@ export function AccessPulseApp() {
   }
 
   const pageCopy = dashboard
-    ? workspacePageCopy(
-        route,
-        dashboard.organization.name,
-        sites.length > 0,
-        Boolean(selectedSite),
-      )
+    ? workspacePageCopy(route, dashboard.organization.name, sites.length > 0, Boolean(selectedSite))
     : null;
   const pageHeading = pageCopy ? (
     <div className="page-heading" id={route === 'overview' ? 'overview' : undefined}>
@@ -3037,39 +3158,16 @@ export function AccessPulseApp() {
                           <AppIcon name="scans" />
                         </div>
                         <p className="eyebrow">Website monitoring</p>
-                        <h2 id="scans-empty-title">No scans have been requested yet</h2>
+                        <h2 id="scans-empty-title">Automated accessibility scans</h2>
                         <p className="empty-desc">
-                          Automated scans inspect public pages on verified origins using axe-core
-                          and browser crawlers. Add a website in your portfolio to run bounded scans
-                          and track baseline coverage.
+                          AccessPulse crawls public pages on verified origins using axe-core and
+                          browser instrumentation to map coverage, identify WCAG AA violations, and
+                          track regressions across deployments.
                         </p>
                         <div className="empty-state-actions">
                           <a className="button-link primary-button" href="#sites">
-                            Add a website in Websites
+                            Add website to start scanning
                           </a>
-                        </div>
-                        <div className="route-feature-cards">
-                          <div className="feature-card">
-                            <strong>Bounded crawl safety</strong>
-                            <p>
-                              Checks eligible same-origin public pages within your plan limit
-                              without submitting unsafe forms.
-                            </p>
-                          </div>
-                          <div className="feature-card">
-                            <strong>axe-core rule evaluation</strong>
-                            <p>
-                              Identifies WCAG 2.1 AA violations including alt text, contrast, and
-                              ARIA landmarks.
-                            </p>
-                          </div>
-                          <div className="feature-card">
-                            <strong>Regression tracking</strong>
-                            <p>
-                              Flags previously resolved barriers if a new crawl detects they have
-                              returned.
-                            </p>
-                          </div>
                         </div>
                       </div>
                     ) : (
@@ -3126,39 +3224,16 @@ export function AccessPulseApp() {
                           <AppIcon name="issues" />
                         </div>
                         <p className="eyebrow">Remediation</p>
-                        <h2 id="issues-empty-title">No accessibility issues recorded</h2>
+                        <h2 id="issues-empty-title">Accessibility barrier tracking</h2>
                         <p className="empty-desc">
-                          AccessPulse tracks accessibility barriers discovered during automated
-                          scans, prioritizes them by severity, and provides plain-language fix
-                          instructions.
+                          Barriers discovered during scans are classified by severity (Critical,
+                          Serious, Moderate, Minor) with stable CSS locators, code snippets, and
+                          plain-language engineering fix guidance.
                         </p>
                         <div className="empty-state-actions">
                           <a className="button-link primary-button" href="#sites">
-                            Add a website to begin tracking issues
+                            Add website to track issues
                           </a>
-                        </div>
-                        <div className="route-feature-cards">
-                          <div className="feature-card">
-                            <strong>Severity triage</strong>
-                            <p>
-                              Triage barriers by Critical, Serious, Moderate, and Minor impact with
-                              1-click filter pills.
-                            </p>
-                          </div>
-                          <div className="feature-card">
-                            <strong>Plain-language guidance</strong>
-                            <p>
-                              Every barrier explains what is wrong, why it matters, and the exact
-                              steps to resolve it.
-                            </p>
-                          </div>
-                          <div className="feature-card">
-                            <strong>Diagnostic evidence</strong>
-                            <p>
-                              Private screenshots provide visual confirmation of where barriers
-                              appear on the page.
-                            </p>
-                          </div>
                         </div>
                       </div>
                     ) : (
@@ -3312,7 +3387,7 @@ export function AccessPulseApp() {
                           <div className="feature-card">
                             <strong>Tenant isolation</strong>
                             <p>
-                              Screenshots are encrypted and accessible only to authorized members of
+                              Screenshots are private and accessible only to authorized members of
                               your organization.
                             </p>
                           </div>
@@ -3425,6 +3500,30 @@ export function AccessPulseApp() {
                   'site-settings',
                 ].includes(route) ? (
                   <section className="site-detail" aria-labelledby="site-detail-title">
+                    {scansError && ['scans', 'evidence'].includes(route) ? (
+                      <div role="alert" className="notice">
+                        <p>{scansError}</p>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => void refreshScans(selectedSite.id, scanPage)}
+                        >
+                          Retry scan history
+                        </button>
+                      </div>
+                    ) : null}
+                    {summaryError && ['site-overview', 'manual-review'].includes(route) ? (
+                      <div role="alert" className="notice">
+                        <p>{summaryError}</p>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => void refreshSiteDashboard(selectedSite.id)}
+                        >
+                          Retry website summary
+                        </button>
+                      </div>
+                    ) : null}
                     <div className="site-hero">
                       <div>
                         <p className="eyebrow">Website workspace</p>
@@ -3548,11 +3647,14 @@ export function AccessPulseApp() {
                               Run scan
                             </a>
                             <a href="#issues" className="secondary-button button-link">
-                              View problems ({siteDashboard?.issues.open ?? 0})
+                              {siteDashboard
+                                ? `View problems (${siteDashboard.issues.open})`
+                                : 'View problems'}
                             </a>
                             <a href="#manual-review" className="secondary-button button-link">
-                              Human review ({siteDashboard?.manualReview.reviewed ?? 0}/
-                              {siteDashboard?.manualReview.total ?? 0})
+                              {siteDashboard
+                                ? `Human review (${siteDashboard.manualReview.reviewed}/${siteDashboard.manualReview.total})`
+                                : 'Human review'}
                             </a>
                           </div>
                         ) : null}
@@ -3678,9 +3780,10 @@ export function AccessPulseApp() {
                           <div>
                             <h3 id="scan-history-title">Bounded same-origin automated scans</h3>
                             <p>
-                              Each scan checks a limited set of eligible public pages on the verified
-                              origin. Automated testing detects only a subset of accessibility issues.
-                              Human evaluation is required for a complete assessment.
+                              Each scan checks a limited set of eligible public pages on the
+                              verified origin. Automated testing detects only a subset of
+                              accessibility issues. Human evaluation is required for a complete
+                              assessment.
                             </p>
                           </div>
                           <button
@@ -3953,19 +4056,18 @@ export function AccessPulseApp() {
                               <button
                                 type="button"
                                 className={`impact-pill ${issueImpactFilter === '' ? 'active' : ''}`}
+                                aria-pressed={issueImpactFilter === ''}
                                 onClick={() => {
                                   setIssuePage(1);
                                   setIssueImpactFilter('');
                                 }}
                               >
-                                All issues (
-                                {unfilteredIssueTotal ||
-                                  (issueImpactFilter === '' ? issueTotal : 0)}
-                                )
+                                All severities
                               </button>
                               <button
                                 type="button"
                                 className={`impact-pill impact-pill-critical ${issueImpactFilter === 'critical' ? 'active' : ''}`}
+                                aria-pressed={issueImpactFilter === 'critical'}
                                 onClick={() => {
                                   setIssuePage(1);
                                   setIssueImpactFilter(
@@ -3975,15 +4077,11 @@ export function AccessPulseApp() {
                               >
                                 <span className="pill-dot" aria-hidden="true" />
                                 <span>Critical</span>
-                                <span className="pill-count">
-                                  {issueImpactFilter === 'critical'
-                                    ? issueTotal
-                                    : issues.filter((i) => i.impact === 'critical').length}
-                                </span>
                               </button>
                               <button
                                 type="button"
                                 className={`impact-pill impact-pill-serious ${issueImpactFilter === 'serious' ? 'active' : ''}`}
+                                aria-pressed={issueImpactFilter === 'serious'}
                                 onClick={() => {
                                   setIssuePage(1);
                                   setIssueImpactFilter(
@@ -3993,15 +4091,11 @@ export function AccessPulseApp() {
                               >
                                 <span className="pill-dot" aria-hidden="true" />
                                 <span>Serious</span>
-                                <span className="pill-count">
-                                  {issueImpactFilter === 'serious'
-                                    ? issueTotal
-                                    : issues.filter((i) => i.impact === 'serious').length}
-                                </span>
                               </button>
                               <button
                                 type="button"
                                 className={`impact-pill impact-pill-moderate ${issueImpactFilter === 'moderate' ? 'active' : ''}`}
+                                aria-pressed={issueImpactFilter === 'moderate'}
                                 onClick={() => {
                                   setIssuePage(1);
                                   setIssueImpactFilter(
@@ -4011,15 +4105,11 @@ export function AccessPulseApp() {
                               >
                                 <span className="pill-dot" aria-hidden="true" />
                                 <span>Moderate</span>
-                                <span className="pill-count">
-                                  {issueImpactFilter === 'moderate'
-                                    ? issueTotal
-                                    : issues.filter((i) => i.impact === 'moderate').length}
-                                </span>
                               </button>
                               <button
                                 type="button"
                                 className={`impact-pill impact-pill-minor ${issueImpactFilter === 'minor' ? 'active' : ''}`}
+                                aria-pressed={issueImpactFilter === 'minor'}
                                 onClick={() => {
                                   setIssuePage(1);
                                   setIssueImpactFilter(
@@ -4029,11 +4119,6 @@ export function AccessPulseApp() {
                               >
                                 <span className="pill-dot" aria-hidden="true" />
                                 <span>Minor</span>
-                                <span className="pill-count">
-                                  {issueImpactFilter === 'minor'
-                                    ? issueTotal
-                                    : issues.filter((i) => i.impact === 'minor').length}
-                                </span>
                               </button>
                             </div>
                             <form
@@ -4050,7 +4135,8 @@ export function AccessPulseApp() {
                                     setIssuePage(1);
                                     setIssueSearch(event.target.value);
                                   }}
-                                  placeholder="Filter by rule, title, or route…"
+                                  maxLength={200}
+                                  placeholder="Search problems or affected pages…"
                                 />
                               </label>
                               <label>
@@ -4147,11 +4233,37 @@ export function AccessPulseApp() {
                                 </div>
                               </details>
                             </form>
-                            <p aria-live="polite">
-                              Showing {issues.length} of {issueTotal} automated issues on page{' '}
-                              {issuePage}.
-                            </p>
-                            {issues.length === 0 ? (
+                            {issuesError ? (
+                              <div role="alert" className="notice">
+                                <p>{issuesError}</p>
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  onClick={() =>
+                                    void refreshIssues(
+                                      selectedSite.id,
+                                      issuePage,
+                                      issueStatusFilter,
+                                      issueImpactFilter,
+                                      issueRuleFilter,
+                                      issueRouteFilter,
+                                      issueSearch,
+                                      issueSort,
+                                      issueDirection,
+                                    )
+                                  }
+                                >
+                                  Retry loading issues
+                                </button>
+                              </div>
+                            ) : (
+                              <p role="status">
+                                {issuesLoading
+                                  ? 'Loading issues…'
+                                  : `Showing ${issues.length} of ${issueTotal} automated issues on page ${issuePage}.`}
+                              </p>
+                            )}
+                            {issuesLoading || issuesError ? null : issues.length === 0 ? (
                               <div className="empty-state compact-empty issue-empty">
                                 <span className="empty-state-icon" aria-hidden="true">
                                   <AppIcon name="issues" />
@@ -4216,7 +4328,7 @@ export function AccessPulseApp() {
                                 ))}
                               </ul>
                             )}
-                            {issueTotal > 25 ? (
+                            {!issuesLoading && !issuesError && issueTotal > 25 ? (
                               <div className="pagination" aria-label="Issue pagination">
                                 <button
                                   type="button"
@@ -4255,7 +4367,10 @@ export function AccessPulseApp() {
                               <button
                                 type="button"
                                 className="secondary-button"
-                                onClick={() => setSelectedIssue(null)}
+                                onClick={() => {
+                                  issueDetailRequestRef.current += 1;
+                                  setSelectedIssue(null);
+                                }}
                               >
                                 Back to issues
                               </button>

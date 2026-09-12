@@ -62,9 +62,10 @@ export function TeamPanel({
       const removedSelf =
         method === 'DELETE' &&
         members?.some((member) => `/${member.id}` === suffix && member.user.id === currentUserId);
+      // Refresh authorization even when the follow-up list request fails after a successful write.
+      await onMembershipChange();
       if (!removedSelf) setMembers(await request<Member[]>(path));
       setMessage(success);
-      await onMembershipChange();
       return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The team change could not be saved.');
@@ -115,7 +116,7 @@ export function TeamPanel({
               <li key={member.id}>
                 <div>
                   <strong>{member.user.displayName ?? member.user.email}</strong>
-                  <span>{member.user.email}</span>
+                  {member.user.displayName ? <span>{member.user.email}</span> : null}
                   <span>
                     {member.role === 'owner'
                       ? 'Owner'

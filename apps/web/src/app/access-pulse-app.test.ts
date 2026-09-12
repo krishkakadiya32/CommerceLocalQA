@@ -167,7 +167,7 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
   });
 
   it('guards polling against overlapping requests, background thrash, and stale form values', () => {
-    expect(source).toContain('isRefreshingScansRef');
+    expect(source).toContain('scanRequestsInFlight');
     expect(source).toContain('latestScanDetailRef');
     expect(source).toContain("document.visibilityState === 'hidden'");
     expect(source).toContain('key={selectedSite.id}');
@@ -183,10 +183,11 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(rawLocaleCalls).toBe(2);
   });
 
-  it('provides instant impact severity triage pills with accurate counts and header live scan tracker', () => {
+  it('provides accessible severity triage without presenting page counts as global totals', () => {
     expect(source).toContain('impact-filter-bar');
     expect(source).toContain('impact-pill');
-    expect(source).toContain('pill-count');
+    expect(source).toContain('aria-pressed={issueImpactFilter');
+    expect(source.includes('issues.filter((i) => i.impact')).toBe(false);
     expect(source).toContain('header-live-scan-badge');
     expect(source).toContain('site-quick-actions');
     expect(styles).toContain('.remediation-grid');
