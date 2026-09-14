@@ -14,6 +14,7 @@ import { useHashRoute, type AppRoute } from './use-hash-route';
 import { issueGuidance } from './issue-guidance';
 import { WorkspaceOverview } from './workspace-overview';
 import { TeamPanel } from './team-panel';
+import { ClientReportPanel } from './client-report-panel';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -3976,6 +3977,14 @@ export function AccessPulseApp() {
                         id={route === 'evidence' ? 'evidence' : undefined}
                         aria-labelledby="evidence-title"
                       >
+                        <ClientReportPanel
+                          key={`${session.activeOrganizationId}:${selectedSite.id}`}
+                          organizationId={session.activeOrganizationId!}
+                          organizationName={dashboard.organization.name}
+                          site={selectedSite}
+                          scans={scans}
+                          request={apiRequest}
+                        />
                         <div>
                           <div>
                             <p className="eyebrow">Reproducible context</p>

@@ -25,17 +25,23 @@ describeS3('real private S3-compatible storage', () => {
       contentType: 'image/png',
       checksumSha256: sha256Hex(body),
     });
-    const anonymous = await fetch(`${endpoint}/${bucket}/${objectKey}`);
-    expect(anonymous.status).toBe(403);
-    const accessUrl = await storage.signedGetUrl(objectKey, 1);
-    const authorized = await fetch(accessUrl);
-    expect(authorized.status).toBe(200);
-    expect(authorized.headers.get('content-type')).toContain('image/png');
-    expect(new Uint8Array(await authorized.arrayBuffer())).toEqual(body);
-    await new Promise((resolve) => setTimeout(resolve, 2_100));
-    expect((await fetch(accessUrl)).status).toBe(403);
-    await storage.deleteObject(objectKey);
-    const afterDeletion = await fetch(await storage.signedGetUrl(objectKey, 30));
-    expect(afterDeletion.status).toBe(404);
+    try {
+      const anonymous = await fetch(`${endpoint}/${bucket}/${objectKey}`);
+      expect(anonymous.status).toBe(403);
+      const accessUrl = await storage.signedGetUrl(objectKey, 1);
+      const authorized = await fetch(accessUrl);
+      expect(authorized.status).toBe(200);
+      expect(authorized.headers.get('content-type')).toContain('image/png');
+      expect(new Uint8Array(await authorized.arrayBuffer())).toEqual(body);
+      expect(new Uint8Array(await storage.readObject(objectKey, 100))).toEqual(body);
+      await expect(storage.readObject(objectKey, 8)).rejects.toThrow('ARTIFACT_TOO_LARGE');
+      await new Promise((resolve) => setTimeout(resolve, 2_100));
+      expect((await fetch(accessUrl)).status).toBe(403);
+      await storage.deleteObject(objectKey);
+      const afterDeletion = await fetch(await storage.signedGetUrl(objectKey, 30));
+      expect(afterDeletion.status).toBe(404);
+    } finally {
+      await storage.deleteObject(objectKey);
+    }
   }, 15_000);
 });

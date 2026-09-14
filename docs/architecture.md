@@ -1,5 +1,11 @@
 # AccessPulse architecture
 
+## Client action plan export
+
+The Evidence screen can prepare a branded, self-contained HTML report from one completed or partial scan. The report groups a bounded sample by page and rule, orders it by severity, and includes up to ten priority groups and six screenshots. It describes scan-time evidence and explicitly discloses partial coverage and sampling. It never substitutes current lifecycle totals for historical scan observations or claims human checks were performed.
+
+`GET /v1/artifacts/:artifactId/export` authorizes the active tenant and reads a retained PNG through the existing storage adapter. Reads are limited to 1.5 MB and ten seconds, checked against stored size and SHA-256, and returned as a data URL without storage keys or signed URLs. The endpoint is tenant-rate-limited and inherits no-store headers. The client rechecks the active workspace before releasing an export; unmounting the report builder discards in-flight results. Downloaded reports intentionally retain embedded evidence independently of server retention. No public report service, external upload, new database table, or scanner policy change is introduced.
+
 ## Post-M9 account-security boundary
 
 `User` owns sessions and single-use `AuthChallenge` rows. Raw link tokens and six-digit OTPs exist only while composing a provider message; PostgreSQL stores a purpose-bound HMAC-SHA-256 digest. Issuance supersedes older active challenges of the same purpose. Conditional transactional consumption makes replay and concurrent consumption fail closed.

@@ -1,5 +1,11 @@
 import { ARTIFACT_AUDIT_ACTIONS } from '@accesspulse/shared';
-import { STORAGE_FAILURE_CODES, type ArtifactStorage } from '@accesspulse/storage';
+import {
+  ARTIFACT_POLICY,
+  STORAGE_FAILURE_CODES,
+  sha256Hex,
+  validatePngScreenshot,
+  type ArtifactStorage,
+} from '@accesspulse/storage';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { AppException } from '../common/app.exception.js';
@@ -26,6 +32,38 @@ export class ArtifactsService {
     @Inject(ARTIFACT_STORAGE) private readonly storage: ArtifactStorage,
     @Inject(APP_ENVIRONMENT) private readonly environment: AppEnvironment,
   ) {}
+
+  async export(tenant: TenantContext, artifactId: string) {
+    const artifact = await this.database.client.evidenceArtifact.findFirst({
+      where: {
+        id: artifactId,
+        organizationId: tenant.organizationId,
+        status: 'available',
+        deletedAt: null,
+        retentionUntil: { gt: new Date() },
+      },
+      select: { objectKey: true, byteSize: true, checksumSha256: true, contentType: true },
+    });
+    if (!artifact) throw this.notFound();
+    try {
+      if (!this.storage.readObject || artifact.contentType !== 'image/png')
+        throw new Error(STORAGE_FAILURE_CODES.invalidType);
+      const body = await this.storage.readObject(
+        artifact.objectKey,
+        ARTIFACT_POLICY.maximumScreenshotBytes,
+      );
+      validatePngScreenshot(body, ARTIFACT_POLICY.maximumScreenshotBytes);
+      if (body.byteLength !== artifact.byteSize || sha256Hex(body) !== artifact.checksumSha256)
+        throw new Error('ARTIFACT_INTEGRITY_MISMATCH');
+      return { dataUrl: `data:image/png;base64,${Buffer.from(body).toString('base64')}` };
+    } catch {
+      throw new AppException(503, {
+        code: STORAGE_FAILURE_CODES.unavailable,
+        title: 'Evidence export unavailable',
+        detail: 'This screenshot could not be exported. Text findings remain available.',
+      });
+    }
+  }
 
   async access(tenant: TenantContext, artifactId: string) {
     const artifact = await this.database.client.evidenceArtifact.findFirst({

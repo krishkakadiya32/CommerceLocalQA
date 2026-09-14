@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { ArtifactStorage } from '@accesspulse/storage';
+import { sha256Hex, type ArtifactStorage } from '@accesspulse/storage';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +14,7 @@ import { DatabaseService } from './database/database.service.js';
 
 const ORIGIN = 'http://localhost:3000';
 const PASSWORD = 'A secure M7 password!';
+const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
 const runId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const emails = [
   `m7-a-${runId}@example.test`,
@@ -26,6 +27,10 @@ class MemoryStorage implements ArtifactStorage {
   readonly objects = new Map<string, Uint8Array>();
   readonly signedUrls: string[] = [];
   failDelete = false;
+  readObject(objectKey: string): Promise<Uint8Array> {
+    const body = this.objects.get(objectKey);
+    return body ? Promise.resolve(body) : Promise.reject(new Error('missing'));
+  }
   putObject(input: {
     objectKey: string;
     body: Uint8Array;
@@ -152,11 +157,11 @@ describe('M7 artifact privacy and organization erasure boundary', () => {
           objectKey,
           contentType: 'image/png',
           byteSize: 9,
-          checksumSha256: suffix.repeat(64).slice(0, 64),
+          checksumSha256: sha256Hex(png),
           retentionUntil: new Date(Date.now() + 86_400_000),
         },
       });
-      storage.objects.set(objectKey, Uint8Array.from([1]));
+      storage.objects.set(objectKey, png);
       return { artifact, site };
     };
     const [fixtureA, fixtureB, fixtureErase] = await Promise.all([
@@ -210,11 +215,42 @@ describe('M7 artifact privacy and organization erasure boundary', () => {
     expect(attempts.map(({ status }) => status)).toEqual([404, 404, 404, 401, 403]);
   });
 
+  it('exports bounded private evidence without access links and rejects foreign or expired data', async () => {
+    const exported = await ownerA.get(`/v1/artifacts/${artifactAId}/export`);
+    expect(exported.status).toBe(200);
+    expect(exported.body).toEqual({
+      dataUrl: `data:image/png;base64,${Buffer.from(png).toString('base64')}`,
+    });
+    expect(exported.headers['cache-control']).toBe('no-store');
+    expect((await ownerB.get(`/v1/artifacts/${artifactAId}/export`)).status).toBe(404);
+    expect(
+      (await request(app.getHttpServer()).get(`/v1/artifacts/${artifactAId}/export`)).status,
+    ).toBe(401);
+    await database.client.evidenceArtifact.update({
+      where: { id: artifactAId },
+      data: { retentionUntil: new Date(0) },
+    });
+    expect((await ownerA.get(`/v1/artifacts/${artifactAId}/export`)).status).toBe(404);
+    await database.client.evidenceArtifact.update({
+      where: { id: artifactAId },
+      data: { retentionUntil: new Date(Date.now() + 86_400_000), checksumSha256: '0'.repeat(64) },
+    });
+    const corrupt = await ownerA.get(`/v1/artifacts/${artifactAId}/export`);
+    expect(corrupt.status).toBe(503);
+    expect(corrupt.body.code).toBe('STORAGE_UNAVAILABLE');
+    expect(JSON.stringify(corrupt.body)).not.toContain('objectKey');
+    await database.client.evidenceArtifact.update({
+      where: { id: artifactAId },
+      data: { checksumSha256: sha256Hex(png) },
+    });
+  });
+
   it('deletes by tenant-scoped artifact ID and makes future access unavailable', async () => {
     expect((await ownerA.delete(`/v1/artifacts/${artifactAId}`).set('Origin', ORIGIN)).status).toBe(
       204,
     );
     expect((await ownerA.get(`/v1/artifacts/${artifactAId}/access`)).status).toBe(404);
+    expect((await ownerA.get(`/v1/artifacts/${artifactAId}/export`)).status).toBe(404);
     expect(
       await database.client.auditLog.findFirst({
         where: { organizationId: organizationAId, action: 'artifact.deleted' },

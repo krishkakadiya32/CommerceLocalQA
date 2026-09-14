@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 
 import {
   DeleteObjectCommand,
@@ -38,6 +39,7 @@ export interface ArtifactStorage {
   }): Promise<void>;
   deleteObject(objectKey: string): Promise<void>;
   signedGetUrl(objectKey: string, expiresInSeconds: number): Promise<string>;
+  readObject?(objectKey: string, maximumBytes: number): Promise<Uint8Array>;
   healthCheck?(): Promise<void>;
 }
 
@@ -99,6 +101,37 @@ export class S3ArtifactStorage implements ArtifactStorage {
 
   async healthCheck(): Promise<void> {
     await this.client.send(new HeadBucketCommand({ Bucket: this.configuration.bucket }));
+  }
+
+  async readObject(objectKey: string, maximumBytes: number): Promise<Uint8Array> {
+    const maximum = Math.min(maximumBytes, ARTIFACT_POLICY.maximumScreenshotBytes);
+    const controller = new AbortController();
+    let stream: Readable | undefined;
+    try {
+      const response = await this.client.send(
+        new GetObjectCommand({ Bucket: this.configuration.bucket, Key: objectKey }),
+        { abortSignal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) },
+      );
+      if (!(response.Body instanceof Readable)) throw new Error(STORAGE_FAILURE_CODES.unavailable);
+      stream = response.Body;
+      // Own late errors from SDK checksum validation when a bounded read is aborted.
+      // The async iterator still rejects read failures during normal consumption.
+      stream.on('error', () => undefined);
+      if ((response.ContentLength ?? 0) > maximum) throw new Error(STORAGE_FAILURE_CODES.tooLarge);
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      for await (const chunk of stream as AsyncIterable<Uint8Array>) {
+        length += chunk.byteLength;
+        if (length > maximum) throw new Error(STORAGE_FAILURE_CODES.tooLarge);
+        chunks.push(chunk);
+      }
+      const body = Buffer.concat(chunks, length);
+      validatePngScreenshot(body, maximum);
+      return body;
+    } finally {
+      stream?.destroy();
+      controller.abort();
+    }
   }
 }
 

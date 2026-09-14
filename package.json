@@ -18,7 +18,7 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm db:generate && pnpm --filter @accesspulse/shared build && pnpm --filter @accesspulse/db build && pnpm -r --if-present typecheck",
+    "typecheck": "pnpm db:generate && pnpm --filter @accesspulse/shared build && pnpm --filter @accesspulse/db build && pnpm --filter @accesspulse/storage build && pnpm -r --if-present typecheck",
     "test": "vitest run",
     "db:generate": "pnpm --filter @accesspulse/db db:generate",
     "db:validate": "pnpm --filter @accesspulse/db db:validate",

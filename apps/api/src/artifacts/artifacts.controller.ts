@@ -15,6 +15,16 @@ import { ArtifactsService } from './artifacts.service.js';
 export class ArtifactsController {
   constructor(private readonly artifacts: ArtifactsService) {}
 
+  @Get(':artifactId/export')
+  @DistributedRateLimit({ limit: 12, windowMs: 60_000, scope: 'tenant' })
+  @RequireOrganizationRoles('owner', 'admin', 'member')
+  export(
+    @Req() request: AccessPulseRequest,
+    @Param(new ZodValidationPipe(artifactIdParamsSchema)) params: { artifactId: string },
+  ) {
+    return this.artifacts.export(requireTenantContext(request), params.artifactId);
+  }
+
   @Get(':artifactId/access')
   @DistributedRateLimit({ limit: 30, windowMs: 60_000, scope: 'tenant' })
   @RequireOrganizationRoles('owner', 'admin', 'member')
