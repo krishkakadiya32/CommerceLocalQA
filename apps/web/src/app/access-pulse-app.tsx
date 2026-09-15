@@ -1944,8 +1944,9 @@ export function AccessPulseApp() {
             <span>AccessPulse</span>
           </a>
           <nav aria-label="Public navigation">
-            <a href="#platform">Platform</a>
+            <a href="#product-tour">Product</a>
             <a href="#accessibility-workflow">Workflow</a>
+            <a href="#client-reports">Reports</a>
             <a href="#security-boundary">Security</a>
           </nav>
           <div className="auth-navigation-actions">
@@ -1960,15 +1961,14 @@ export function AccessPulseApp() {
         <section className="auth-intro" id="platform" aria-labelledby="accesspulse-title">
           <div className="auth-story">
             <p className="eyebrow auth-eyebrow">
-              <span aria-hidden="true" /> Continuous accessibility intelligence
+              <span aria-hidden="true" /> Accessibility monitoring your whole team can use
             </p>
             <h1 id="accesspulse-title">
-              Track issues. Verify fixes. <em>Keep humans in the loop.</em>
+              Find the barriers. <em>Prove the progress.</em>
             </h1>
             <p className="auth-lede">
-              AccessPulse helps ecommerce businesses and agencies monitor public websites, verify
-              fixes, retain trustworthy evidence, and keep knowledgeable human review in the
-              workflow.
+              Turn website scans into a clear remediation workflow—with plain-language issues,
+              private screenshot evidence, human review, and client-ready action plans.
             </p>
             <div className="auth-trust-grid" aria-label="AccessPulse capabilities">
               <span>
@@ -1983,12 +1983,15 @@ export function AccessPulseApp() {
             </div>
             <div className="auth-cta-row">
               <button type="button" onClick={() => setMode('signup')}>
-                Start monitoring <span aria-hidden="true">→</span>
+                Create your workspace <span aria-hidden="true">→</span>
               </button>
-              <a className="secondary-button button-link" href="#secure-signin">
-                Secure sign in
+              <a className="secondary-button button-link" href="#product-tour">
+                See how it works
               </a>
             </div>
+            <p className="auth-cta-note">
+              Start on the free plan · No payment details to create an account
+            </p>
             <div className="notice" id="security-boundary" role="note">
               <AppIcon name="shield" />
               <div>
@@ -1998,7 +2001,7 @@ export function AccessPulseApp() {
             </div>
           </div>
         </section>
-        <section className="auth-visual-stage" id="accessibility-workflow">
+        <section className="auth-visual-stage" aria-label="AccessPulse product preview">
           <CommerceMonitoringScene />
           <section className="auth-card" id="secure-signin" aria-labelledby="auth-title">
             <div className="auth-card-heading">
@@ -2147,6 +2150,272 @@ export function AccessPulseApp() {
             </span>
           </div>
         </section>
+        <section className="marketing-audience" aria-labelledby="audience-title">
+          <p id="audience-title">Built for teams responsible for the customer experience</p>
+          <ul>
+            <li>Agencies</li>
+            <li>Ecommerce teams</li>
+            <li>SaaS teams</li>
+            <li>Accessibility leaders</li>
+            <li>Developers</li>
+          </ul>
+        </section>
+        <section
+          className="marketing-section marketing-product"
+          id="product-tour"
+          aria-labelledby="product-title"
+        >
+          <div className="marketing-section-heading">
+            <p className="eyebrow">A calmer way to remediate</p>
+            <h2 id="product-title">From noisy test output to work people can actually finish.</h2>
+            <p>
+              AccessPulse separates the decision from the implementation detail. Customers see what
+              matters, developers get the evidence, and teams keep one shared record of what
+              changed.
+            </p>
+          </div>
+          <div className="marketing-feature-grid">
+            <article className="marketing-feature marketing-feature-primary">
+              <span className="marketing-feature-icon">
+                <AppIcon name="issues" />
+              </span>
+              <p className="eyebrow">Clear findings</p>
+              <h3>Understand the problem before opening developer tools.</h3>
+              <p>
+                Every issue leads with a plain-language title, severity, affected page, impact, and
+                practical fix.
+              </p>
+              <div className="marketing-issue-demo" aria-label="Example accessibility finding">
+                <span className="status status-regressed">Regressed</span>
+                <strong>An image needs a text alternative</strong>
+                <small>/products/summer-collection</small>
+                <p>
+                  <b>How to fix</b> Add concise alternative text that communicates the image’s
+                  purpose.
+                </p>
+                <span>
+                  Technical details <span aria-hidden="true">⌄</span>
+                </span>
+              </div>
+            </article>
+            <article className="marketing-feature">
+              <span className="marketing-feature-icon">
+                <AppIcon name="scans" />
+              </span>
+              <p className="eyebrow">Reliable lifecycle</p>
+              <h3>Know what opened, what was fixed, and what came back.</h3>
+              <p>
+                Comparable rescans track open, fixed, regressed, and ignored work without turning
+                partial coverage into false confidence.
+              </p>
+              <div className="lifecycle-demo" aria-label="Issue lifecycle example">
+                <span>
+                  <i /> Open
+                </span>
+                <span>
+                  <i /> Fixed
+                </span>
+                <span>
+                  <i /> Regressed
+                </span>
+              </div>
+            </article>
+            <article className="marketing-feature">
+              <span className="marketing-feature-icon">
+                <AppIcon name="review" />
+              </span>
+              <p className="eyebrow">Human judgment</p>
+              <h3>Keep the checks automation cannot answer in the same workflow.</h3>
+              <p>
+                Document keyboard, screen-reader, content, and task-flow review alongside automated
+                findings—without pretending they are interchangeable.
+              </p>
+              <div className="review-demo" aria-hidden="true">
+                <span className="review-demo-check">✓</span>
+                <span>
+                  <strong>Keyboard navigation</strong>
+                  <small>Reviewed by a team member</small>
+                </span>
+              </div>
+            </article>
+          </div>
+        </section>
+        <section
+          className="marketing-section marketing-workflow"
+          id="accessibility-workflow"
+          aria-labelledby="workflow-title"
+        >
+          <div className="marketing-section-heading marketing-section-heading-light">
+            <p className="eyebrow">One guided workflow</p>
+            <h2 id="workflow-title">A direct path from website to verified progress.</h2>
+            <p>
+              No specialist vocabulary is required to get started. The interface teaches each step
+              and reveals technical detail when it becomes useful.
+            </p>
+          </div>
+          <ol className="marketing-steps">
+            <li>
+              <span>01</span>
+              <div>
+                <AppIcon name="sites" />
+                <h3>Add your website</h3>
+                <p>Enter one public website origin and give it a recognizable name.</p>
+              </div>
+            </li>
+            <li>
+              <span>02</span>
+              <div>
+                <AppIcon name="shield" />
+                <h3>Verify ownership</h3>
+                <p>Add one secure meta tag so only authorized teams can run scans.</p>
+              </div>
+            </li>
+            <li>
+              <span>03</span>
+              <div>
+                <AppIcon name="scans" />
+                <h3>Scan safely</h3>
+                <p>
+                  Bounded, same-origin crawling checks public pages and retains private evidence.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span>04</span>
+              <div>
+                <AppIcon name="issues" />
+                <h3>Fix and confirm</h3>
+                <p>Prioritize issues, assign human checks, rescan, and see what changed.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section
+          className="marketing-section report-showcase"
+          id="client-reports"
+          aria-labelledby="reports-title"
+        >
+          <div className="report-showcase-copy">
+            <p className="eyebrow">Client-ready output</p>
+            <h2 id="reports-title">Turn a scan into a report worth acting on.</h2>
+            <p>
+              Prepare a branded accessibility action plan with prioritized fixes, scan context,
+              embedded screenshots, and an honest next-step plan.
+            </p>
+            <ul className="marketing-check-list">
+              <li>
+                <AppIcon name="check" /> Plain-language remediation priorities
+              </li>
+              <li>
+                <AppIcon name="check" /> Private evidence embedded for secure sharing
+              </li>
+              <li>
+                <AppIcon name="check" /> HTML download and print-ready PDF
+              </li>
+              <li>
+                <AppIcon name="check" /> Clear scope and human-review limitations
+              </li>
+            </ul>
+            <button type="button" onClick={() => setMode('signup')}>
+              Create your first action plan <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          <div className="report-paper" aria-label="Example client accessibility action plan">
+            <div className="report-paper-cover">
+              <span>AP</span>
+              <small>AccessPulse Studio / Client briefing</small>
+              <h3>
+                Accessibility
+                <br />
+                action plan.
+              </h3>
+              <p>Prepared for Northstar Commerce</p>
+            </div>
+            <div className="report-paper-body">
+              <p className="eyebrow">What we found</p>
+              <strong>A practical starting point for remediation</strong>
+              <div>
+                <span>
+                  <b>12</b> pages checked
+                </span>
+                <span>
+                  <b>7</b> priorities
+                </span>
+                <span>
+                  <b>0</b> failed pages
+                </span>
+              </div>
+              <hr />
+              <small>01 &nbsp; An image needs a text alternative</small>
+            </div>
+          </div>
+        </section>
+        <section
+          className="marketing-section trust-section"
+          id="trust"
+          aria-labelledby="trust-title"
+        >
+          <div className="marketing-section-heading">
+            <p className="eyebrow">Trust is a product feature</p>
+            <h2 id="trust-title">Evidence stays private. Access stays scoped.</h2>
+            <p>AccessPulse is built around the boundaries a monitoring platform should respect.</p>
+          </div>
+          <div className="trust-grid">
+            <article>
+              <AppIcon name="shield" />
+              <h3>Verified ownership</h3>
+              <p>One secure verification flow controls which public websites a team may scan.</p>
+            </article>
+            <article>
+              <AppIcon name="evidence" />
+              <h3>Private evidence</h3>
+              <p>Screenshot access is time-bound and authorized against the active organization.</p>
+            </article>
+            <article>
+              <AppIcon name="sites" />
+              <h3>Tenant isolation</h3>
+              <p>Organization scope is enforced at authorization and data-query boundaries.</p>
+            </article>
+            <article>
+              <AppIcon name="review" />
+              <h3>Honest results</h3>
+              <p>
+                Automated testing is never presented as certification or a complete human
+                assessment.
+              </p>
+            </article>
+          </div>
+        </section>
+        <section className="marketing-final-cta" aria-labelledby="final-cta-title">
+          <div>
+            <p className="eyebrow">Make accessibility progress visible</p>
+            <h2 id="final-cta-title">
+              Start with one website.
+              <br />
+              Leave with a clear next step.
+            </h2>
+            <p>
+              Add a site, verify ownership, run a scan, and turn the results into work your team or
+              client can understand.
+            </p>
+          </div>
+          <div className="marketing-final-actions">
+            <button type="button" onClick={() => setMode('signup')}>
+              Create your workspace <span aria-hidden="true">→</span>
+            </button>
+            <a href="#secure-signin">Already have an account? Sign in</a>
+          </div>
+        </section>
+        <footer className="marketing-footer">
+          <a className="brand" href="#accesspulse-title">
+            <span className="brand-mark" aria-hidden="true">
+              AP
+            </span>
+            <span>AccessPulse</span>
+          </a>
+          <p>Accessibility monitoring with evidence and human review.</p>
+          <a href="#security-boundary">Responsible automation</a>
+        </footer>
       </main>
     );
   }
