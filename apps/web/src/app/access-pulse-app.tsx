@@ -14,6 +14,7 @@ import { useHashRoute, type AppRoute } from './use-hash-route';
 import { issueGuidance } from './issue-guidance';
 import { WorkspaceOverview } from './workspace-overview';
 import { TeamPanel } from './team-panel';
+import { SupportForm } from './support-form';
 import { ClientReportPanel } from './client-report-panel';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
@@ -232,12 +233,16 @@ interface BillingPayload {
 
 interface ProblemDetails {
   detail?: string;
+  code?: string;
+  correlationId?: string;
 }
 
 class ApiRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
+    readonly correlationId?: string,
   ) {
     super(message);
   }
@@ -775,6 +780,8 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiRequestError(
       problem.detail ?? 'The request could not be completed.',
       response.status,
+      problem.code,
+      problem.correlationId ?? response.headers.get('X-Correlation-Id') ?? undefined,
     );
   }
   if (response.status === 204) return undefined as T;
@@ -1948,6 +1955,7 @@ export function AccessPulseApp() {
             <a href="#accessibility-workflow">Workflow</a>
             <a href="#client-reports">Reports</a>
             <a href="#security-boundary">Security</a>
+            <a href="#contact">Contact</a>
           </nav>
           <div className="auth-navigation-actions">
             <button className="text-button" type="button" onClick={() => setMode('signin')}>
@@ -2386,6 +2394,31 @@ export function AccessPulseApp() {
             </article>
           </div>
         </section>
+        <section
+          className="marketing-section marketing-support"
+          id="contact"
+          aria-labelledby="contact-title"
+        >
+          <div className="marketing-support-copy">
+            <p className="eyebrow">Real help from AccessPulse</p>
+            <h2 id="contact-title">Questions, feedback, or something not working?</h2>
+            <p>
+              Send the team enough context to help. The form only confirms success after the
+              configured support delivery service accepts your message.
+            </p>
+            <div className="support-promise">
+              <AppIcon name="shield" />
+              <span>
+                <strong>Honest delivery status</strong>
+                <small>
+                  If support delivery is unavailable, AccessPulse tells you clearly and does not
+                  claim the message was sent.
+                </small>
+              </span>
+            </div>
+          </div>
+          <SupportForm request={apiRequest} compact />
+        </section>
         <section className="marketing-final-cta" aria-labelledby="final-cta-title">
           <div>
             <p className="eyebrow">Make accessibility progress visible</p>
@@ -2415,6 +2448,7 @@ export function AccessPulseApp() {
           </a>
           <p>Accessibility monitoring with evidence and human review.</p>
           <a href="#security-boundary">Responsible automation</a>
+          <a href="#contact">Contact support</a>
         </footer>
       </main>
     );
@@ -2510,6 +2544,55 @@ export function AccessPulseApp() {
     );
   }
 
+  if (route === 'support') {
+    return (
+      <main className="app-shell support-page-shell">
+        <a className="skip-link" href="#support-content">
+          Skip to support form
+        </a>
+        <header className="app-header">
+          <button className="brand text-button" type="button" onClick={() => navigate('overview')}>
+            <span className="brand-mark" aria-hidden="true">
+              AP
+            </span>{' '}
+            AccessPulse
+          </button>
+          <button className="secondary-button" type="button" onClick={() => navigate('overview')}>
+            Back to workspace
+          </button>
+        </header>
+        <section id="support-content" className="dashboard support-page" tabIndex={-1}>
+          <div className="support-page-intro">
+            <p className="eyebrow">AccessPulse support</p>
+            <h1>How can we help?</h1>
+            <p>
+              Tell us what you were trying to do and what happened. If message delivery is
+              unavailable, we will say so clearly and your form will remain available to try again.
+            </p>
+            <div className="support-principles" aria-label="Support request guidance">
+              <span>
+                <AppIcon name="check" /> Include the website or feature involved
+              </span>
+              <span>
+                <AppIcon name="check" /> Describe the result you expected
+              </span>
+              <span>
+                <AppIcon name="shield" /> Never share passwords or secret keys
+              </span>
+            </div>
+          </div>
+          <div className="card support-page-card">
+            <SupportForm
+              request={apiRequest}
+              defaultName={session.user.displayName ?? ''}
+              defaultEmail={session.user.email}
+            />
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   if (accountView === 'profile' || accountView === 'security') {
     return (
       <main className="app-shell">
@@ -2536,6 +2619,9 @@ export function AccessPulseApp() {
               </button>
               <button type="button" onClick={() => navigate('security')}>
                 Security
+              </button>
+              <button type="button" onClick={() => navigate('support')}>
+                Contact support
               </button>
               <button type="button" onClick={() => showWorkspaceSection('organization')}>
                 Organization
@@ -2882,6 +2968,10 @@ export function AccessPulseApp() {
               <AppIcon name="organization" />
               <span>Team & organization</span>
             </a>
+            <a href="#support" data-mobile-hidden="true" aria-label="Contact support">
+              <AppIcon name="mail" />
+              <span>Support</span>
+            </a>
           </nav>
           <div className="sidebar-context">
             <span className="sidebar-label">Workspace</span>
@@ -2919,6 +3009,9 @@ export function AccessPulseApp() {
               </button>
               <button type="button" onClick={() => navigate('security')}>
                 Security
+              </button>
+              <button type="button" onClick={() => navigate('support')}>
+                Contact support
               </button>
               <a href="#organization">Team &amp; organization</a>
               <a href="#billing">Billing</a>
@@ -3242,11 +3335,15 @@ export function AccessPulseApp() {
                         </ul>
                       ) : (
                         <div className="notice" role="status">
-                          <strong>Paid plans are not available in this environment</strong>
+                          <strong>Plan upgrades are not open yet</strong>
                           <p>
-                            Existing monitoring data remains available. Contact your administrator
-                            to configure billing before upgrading.
+                            Your current plan and monitoring data remain available. Contact
+                            AccessPulse support if you want help choosing a plan or early access to
+                            upgrades.
                           </p>
+                          <a className="text-link" href="#support">
+                            Contact support
+                          </a>
                         </div>
                       )}
                       <p>
@@ -3430,9 +3527,9 @@ export function AccessPulseApp() {
                         <p className="eyebrow">Website monitoring</p>
                         <h2 id="scans-empty-title">Automated accessibility scans</h2>
                         <p className="empty-desc">
-                          AccessPulse crawls public pages on verified origins using axe-core and
-                          browser instrumentation to map coverage, identify WCAG AA violations, and
-                          track regressions across deployments.
+                          AccessPulse crawls eligible public pages on verified origins, runs
+                          selected automated accessibility checks, and tracks comparable findings
+                          across deployments.
                         </p>
                         <div className="empty-state-actions">
                           <a className="button-link primary-button" href="#sites">
@@ -3585,10 +3682,10 @@ export function AccessPulseApp() {
                             </p>
                           </div>
                           <div className="feature-card">
-                            <strong>Compliance complement</strong>
+                            <strong>Human review coverage</strong>
                             <p>
-                              Fills the critical testing gaps that automation cannot decide
-                              reliably.
+                              Guides the checks that automation cannot decide reliably, without
+                              presenting the result as certification.
                             </p>
                           </div>
                         </div>

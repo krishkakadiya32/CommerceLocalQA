@@ -60,6 +60,8 @@ import {
   createEmailSender,
   createSmsSender,
 } from './auth/delivery.provider.js';
+import { SupportController } from './support/support.controller.js';
+import { SupportService } from './support/support.service.js';
 
 @Module({
   imports: [],
@@ -81,6 +83,7 @@ import {
     ArtifactsController,
     OrganizationErasureController,
     BillingController,
+    SupportController,
   ],
   providers: [
     {
@@ -110,6 +113,7 @@ import {
     ArtifactsService,
     OrganizationErasureService,
     BillingService,
+    SupportService,
     {
       provide: ARTIFACT_STORAGE,
       inject: [APP_ENVIRONMENT],

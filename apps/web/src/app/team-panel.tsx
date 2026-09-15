@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 type Role = 'owner' | 'admin' | 'member';
 interface Member {
@@ -27,21 +27,32 @@ export function TeamPanel({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const mountedRef = useRef(true);
   const canManage = role === 'owner' || role === 'admin';
 
-  useEffect(() => {
-    let current = true;
-    void request<Member[]>(path)
-      .then((next) => {
-        if (current) setMembers(next);
-      })
-      .catch(() => {
-        if (current) setError('Team members could not be loaded. Refresh this page to try again.');
-      });
-    return () => {
-      current = false;
-    };
+  const loadMembers = useCallback(async () => {
+    setError(null);
+    try {
+      const next = await request<Member[]>(path);
+      if (!Array.isArray(next)) throw new Error('The server returned an unexpected team response.');
+      if (mountedRef.current) setMembers(next);
+    } catch (caught) {
+      if (!mountedRef.current) return;
+      setError(
+        caught instanceof Error
+          ? `We couldn't load your team. ${caught.message}`
+          : "We couldn't load your team. Please try again.",
+      );
+    }
   }, [path, request]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void loadMembers();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadMembers]);
 
   async function change(
     method: string,
@@ -55,17 +66,50 @@ export function TeamPanel({
     setError(null);
     setMessage(null);
     try {
-      await request(`${path}${suffix}`, {
+      const changedMember = await request<Member | undefined>(`${path}${suffix}`, {
         method,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const removedSelf =
         method === 'DELETE' &&
         members?.some((member) => `/${member.id}` === suffix && member.user.id === currentUserId);
-      // Refresh authorization even when the follow-up list request fails after a successful write.
-      await onMembershipChange();
-      if (!removedSelf) setMembers(await request<Member[]>(path));
-      setMessage(success);
+
+      if (mountedRef.current) {
+        setMembers((current) => {
+          if (!current) return current;
+          if (method === 'DELETE') return current.filter(({ id }) => `/${id}` !== suffix);
+          if (method === 'POST' && changedMember) return [...current, changedMember];
+          if (method === 'PATCH' && changedMember)
+            return current.map((member) =>
+              member.id === changedMember.id ? { ...member, ...changedMember } : member,
+            );
+          return current;
+        });
+        setMessage(success);
+      }
+
+      let followUpError: string | null = null;
+      if (!removedSelf) {
+        try {
+          const refreshed = await request<Member[]>(path);
+          if (!Array.isArray(refreshed))
+            throw new Error('The server returned an unexpected response.');
+          if (mountedRef.current) setMembers(refreshed);
+        } catch (caught) {
+          followUpError = `The change was saved, but the team list could not be refreshed. ${
+            caught instanceof Error ? caught.message : 'Please reload the page.'
+          }`;
+        }
+      }
+
+      try {
+        await onMembershipChange();
+      } catch (caught) {
+        followUpError ??= `The change was saved, but workspace access could not be refreshed. ${
+          caught instanceof Error ? caught.message : 'Please reload the page.'
+        }`;
+      }
+      if (mountedRef.current && followUpError) setError(followUpError);
       return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The team change could not be saved.');
@@ -99,9 +143,17 @@ export function TeamPanel({
         can view results and record human checks.
       </p>
       {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
+        <div className="team-load-error" role="alert">
+          <p className="form-error">{error}</p>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy}
+            onClick={() => void loadMembers()}
+          >
+            Try loading the team again
+          </button>
+        </div>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
       {members ? (
@@ -183,7 +235,7 @@ export function TeamPanel({
       ) : !error ? (
         <p role="status">Loading team…</p>
       ) : null}
-      {canManage ? (
+      {canManage && members ? (
         <form
           className="team-add-form"
           aria-label="Add team member"
@@ -210,9 +262,13 @@ export function TeamPanel({
             <select name="role" defaultValue="member" disabled={busy}>
               <option value="member">Member</option>
               <option value="admin">Administrator</option>
-              {role === 'owner' ? <option value="owner">Owner</option> : null}
             </select>
           </label>
+          {role === 'owner' ? (
+            <p className="form-hint">
+              You can promote an existing team member to owner after adding them.
+            </p>
+          ) : null}
           <button type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Add team member'}
           </button>

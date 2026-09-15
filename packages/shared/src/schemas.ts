@@ -263,6 +263,32 @@ export const updateManualCheckSchema = z
   })
   .strict();
 
+const supportTextSchema = (minimum: number, maximum: number) =>
+  z
+    .string()
+    .trim()
+    .min(minimum)
+    .max(maximum)
+    .refine(
+      (value) =>
+        [...value].every((character) => {
+          const code = character.charCodeAt(0);
+          return code === 9 || code === 10 || code === 13 || (code >= 32 && code !== 127);
+        }),
+      { message: 'Control characters are not allowed.' },
+    );
+
+export const supportRequestSchema = z
+  .object({
+    name: supportTextSchema(2, 100),
+    email: emailSchema,
+    subject: supportTextSchema(3, 120).refine((value) => !/[\r\n]/.test(value), {
+      message: 'Subject must be a single line.',
+    }),
+    message: supportTextSchema(20, 5_000),
+  })
+  .strict();
+
 export const idempotencyKeySchema = z
   .string()
   .trim()
@@ -296,3 +322,4 @@ export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;
 export type ScanHistoryQueryInput = z.infer<typeof scanHistoryQuerySchema>;
 export type UpdateManualCheckInput = z.infer<typeof updateManualCheckSchema>;
 export type OrganizationErasureInput = z.infer<typeof organizationErasureSchema>;
+export type SupportRequestInput = z.infer<typeof supportRequestSchema>;

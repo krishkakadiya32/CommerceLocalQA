@@ -16,6 +16,10 @@ Global authorization order is CSRF origin validation, session resolution, verifi
 
 AccessPulse is a multi-tenant accessibility monitoring service for customer-owned public websites. Automated testing finds only a subset of accessibility problems. Results are evidence for remediation, not proof or certification of ADA, EAA, or WCAG compliance; a complete assessment requires knowledgeable human evaluation.
 
+## Customer support delivery
+
+`POST /v1/support` accepts a strictly bounded name, reply email, single-line subject, and plain-text message. The public endpoint is protected by the distributed IP rate limiter and sends only through the existing configured email gateway to `SUPPORT_EMAIL`. When that inbox or the delivery provider is unavailable, the API returns a structured 503 and the interface explicitly states that the message was not sent. Support message bodies are not written to the application database, logs, or audit records; logs retain only the correlation ID on delivery failure.
+
 ## System shape
 
 AccessPulse is an end-to-end TypeScript pnpm monorepo with three deployable applications and four shared packages:

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { MVP_SCAN_LIMITS } from './constants.js';
-import { addMembershipSchema, scanJobSchema, signUpSchema } from './schemas.js';
+import {
+  addMembershipSchema,
+  scanJobSchema,
+  signUpSchema,
+  supportRequestSchema,
+} from './schemas.js';
 
 const budget = {
   version: 1 as const,
@@ -67,5 +72,36 @@ describe('M1 input schemas', () => {
 
   it('does not allow membership creation to grant owner', () => {
     expect(() => addMembershipSchema.parse({ email: 'user@example.com', role: 'owner' })).toThrow();
+  });
+});
+
+describe('supportRequestSchema', () => {
+  it('normalizes contact details and rejects headers, short messages, and extra fields', () => {
+    const request = {
+      name: 'Alex Customer',
+      email: 'alex@example.test',
+      subject: 'Scan results question',
+      message: 'I need help understanding the latest scan results.',
+    };
+    expect(
+      supportRequestSchema.parse({
+        name: '  Alex Customer ',
+        email: ' ALEX@Example.COM ',
+        subject: ' Scan results question ',
+        message: ' I need help understanding the latest scan results. ',
+      }),
+    ).toEqual({
+      name: 'Alex Customer',
+      email: 'alex@example.com',
+      subject: 'Scan results question',
+      message: 'I need help understanding the latest scan results.',
+    });
+    expect(() =>
+      supportRequestSchema.parse({ ...request, subject: 'Hello\nBcc: attacker@example.test' }),
+    ).toThrow();
+    expect(() => supportRequestSchema.parse({ ...request, message: 'Too short' })).toThrow();
+    expect(() =>
+      supportRequestSchema.parse({ ...request, organizationId: 'foreign-tenant' }),
+    ).toThrow();
   });
 });

@@ -5493,3 +5493,184 @@ dd {
     min-height: 40px;
   }
 }
+
+/* Support and contact */
+.marketing-support {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(420px, 1.12fr);
+  gap: clamp(2.5rem, 6vw, 6rem);
+  align-items: start;
+  background:
+    radial-gradient(circle at 12% 12%, rgba(57, 141, 105, 0.12), transparent 36%), #f7faf7;
+}
+
+.marketing-support-copy {
+  position: sticky;
+  top: 7.5rem;
+}
+
+.marketing-support-copy h2,
+.support-page-intro h1 {
+  margin: 0.45rem 0 1rem;
+  max-width: 13ch;
+  color: #0d2b20;
+  font-size: clamp(2.25rem, 4.8vw, 4.6rem);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+}
+
+.marketing-support-copy > p:not(.eyebrow),
+.support-page-intro > p:not(.eyebrow) {
+  max-width: 58ch;
+  color: #50645c;
+  line-height: 1.75;
+}
+
+.support-promise {
+  display: flex;
+  gap: 0.9rem;
+  align-items: flex-start;
+  margin-top: 2rem;
+  padding: 1rem;
+  border: 1px solid #d7e6de;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.support-promise .app-icon {
+  flex: 0 0 auto;
+  color: #15704d;
+}
+
+.support-promise span,
+.support-promise small {
+  display: block;
+}
+
+.support-promise small {
+  margin-top: 0.35rem;
+  color: #61736b;
+  line-height: 1.55;
+}
+
+.support-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.marketing-support .support-form,
+.support-page-card {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid rgba(18, 72, 50, 0.13);
+  border-radius: 1.35rem;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(16, 57, 42, 0.1);
+}
+
+.support-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.support-form label {
+  display: grid;
+  gap: 0.45rem;
+  color: #173a2d;
+  font-weight: 700;
+}
+
+.support-form textarea {
+  min-height: 8.5rem;
+  resize: vertical;
+}
+
+.support-form .form-hint {
+  margin: -0.25rem 0 0;
+  color: #65776f;
+  font-size: 0.82rem;
+}
+
+.support-form > button {
+  justify-self: start;
+  min-width: 12rem;
+}
+
+.support-page-shell {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 16%, rgba(58, 153, 111, 0.14), transparent 32rem), #f4f7f4;
+}
+
+.support-page {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(420px, 1.1fr);
+  gap: clamp(2rem, 6vw, 6rem);
+  align-items: start;
+  width: min(1180px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: clamp(3rem, 8vw, 7rem) 0;
+}
+
+.support-principles {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.support-principles span {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  color: #294b3e;
+  font-weight: 700;
+}
+
+.support-principles .app-icon {
+  color: #16805a;
+}
+
+.team-load-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+
+.team-load-error .form-error {
+  flex: 1 1 24rem;
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .marketing-support,
+  .support-page {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-support-copy {
+    position: static;
+  }
+}
+
+@media (max-width: 620px) {
+  .support-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .support-page {
+    width: min(100% - 1.25rem, 42rem);
+    padding-top: 2rem;
+  }
+
+  .support-page-intro h1,
+  .marketing-support-copy h2 {
+    font-size: clamp(2.2rem, 13vw, 3.3rem);
+  }
+
+  .support-form > button,
+  .team-load-error .secondary-button {
+    width: 100%;
+  }
+}

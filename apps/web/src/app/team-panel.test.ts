@@ -63,6 +63,8 @@ it('protects the final owner and does not let administrators grant ownership', a
 
 it('requires an explicit removal action and refreshes the scoped membership list', async () => {
   const { calls, changed } = await render('owner');
+  const addForm = renderer!.root.findByProps({ 'aria-label': 'Add team member' });
+  expect(addForm.findAllByProps({ value: 'owner' })).toHaveLength(0);
   const confirmation = renderer!.root.findByType('details');
   expect(confirmation.props.open).toBeUndefined();
   const remove = confirmation.findByType('button').props.onClick as () => void;
@@ -80,9 +82,10 @@ it('requires an explicit removal action and refreshes the scoped membership list
 
 it('shows a load failure instead of pretending that the team is empty', async () => {
   await render('member', true);
-  expect(renderer!.root.findByProps({ role: 'alert' }).children[0]).toContain(
-    'could not be loaded',
+  expect(renderer!.root.findByProps({ className: 'form-error' }).children[0]).toContain(
+    "couldn't load your team",
   );
+  expect(renderer!.root.findByProps({ role: 'alert' }).findByType('button')).toBeTruthy();
   expect(renderer!.root.findAllByType('li')).toHaveLength(0);
 });
 

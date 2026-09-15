@@ -108,6 +108,8 @@ Validate all external input using shared schemas and reject unknown fields. Use 
 
 Secrets live in a secret manager or local ignored `.env`, never source control. Logs use allowlisted structured fields. Redact authorization/cookie headers, tokens, passwords, Stripe signatures, storage credentials, and sensitive query parameters. Error responses expose a stable code, safe message, and correlation ID—not stack traces or arbitrary upstream bodies.
 
+Public support requests use a strict bounded schema, reject control characters and multiline subjects, and are rate-limited by an HMAC-derived IP identity. They are sent only to the deployment-configured `SUPPORT_EMAIL` through the existing server-side email gateway. The browser never receives the support inbox or provider credentials, and the API never claims acceptance when delivery is unavailable.
+
 ## Data minimization and retention
 
 Store URLs after removing fragments and user information. Avoid query strings unless required for route identity; redact known secret parameters. Do not store full HTML by default. Evidence should be the rule, bounded locator/evidence hash, small sanitized snippets, and optionally a tightly cropped screenshot. Define retention and deletion jobs before enabling artifacts in production.

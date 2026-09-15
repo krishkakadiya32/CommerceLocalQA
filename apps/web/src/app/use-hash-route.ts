@@ -14,13 +14,14 @@ export const workspaceRoutes = {
 } as const;
 
 export type WorkspaceRoute = keyof typeof workspaceRoutes;
-export type AppRoute = WorkspaceRoute | 'profile' | 'security' | 'site-overview' | 'site-settings';
+export type AppRoute =
+  WorkspaceRoute | 'profile' | 'security' | 'support' | 'site-overview' | 'site-settings';
 
 function parseHash(hash: string): AppRoute | null {
   const value = hash.slice(1);
   if (!value) return 'overview';
   if (Object.hasOwn(workspaceRoutes, value)) return value as WorkspaceRoute;
-  if (['profile', 'security', 'site-overview', 'site-settings'].includes(value))
+  if (['profile', 'security', 'support', 'site-overview', 'site-settings'].includes(value))
     return value as AppRoute;
   // Skip links and other in-page anchors must not switch the current view.
   return null;

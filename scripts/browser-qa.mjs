@@ -285,9 +285,32 @@ const mockManualChecks = {
 };
 
 function setupApiRoutes(page, authenticated = false) {
+  let mockMembers = [
+    {
+      id: 'membership-owner',
+      role: 'owner',
+      createdAt: '2026-08-15T00:00:00Z',
+      user: mockUser,
+    },
+    {
+      id: 'membership-member',
+      role: 'member',
+      createdAt: '2026-09-01T00:00:00Z',
+      user: { id: 'usr-2', email: 'member@acme.test', displayName: 'Sam Teammate' },
+    },
+  ];
   return page.route('**/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    const method = route.request().method();
+
+    if (path === '/v1/support' && method === 'POST') {
+      return route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ accepted: true }),
+      });
+    }
 
     if (path === '/v1/auth/session') {
       if (!authenticated) {
@@ -382,11 +405,45 @@ function setupApiRoutes(page, authenticated = false) {
         body: JSON.stringify(mockScans.items[0]),
       });
     }
-    if (path.includes('/memberships')) {
+    if (path.endsWith('/memberships') && method === 'POST') {
+      const body = route.request().postDataJSON();
+      mockMembers = [
+        ...mockMembers,
+        {
+          id: 'membership-added',
+          role: body.role,
+          createdAt: '2026-09-15T00:00:00Z',
+          user: { id: 'usr-added', email: body.email, displayName: null },
+        },
+      ];
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(mockMembers.at(-1)),
+      });
+    }
+    if (path.includes('/memberships/') && method === 'PATCH') {
+      const membershipId = path.split('/').at(-1);
+      const body = route.request().postDataJSON();
+      mockMembers = mockMembers.map((member) =>
+        member.id === membershipId ? { ...member, role: body.role } : member,
+      );
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([]),
+        body: JSON.stringify(mockMembers.find(({ id }) => id === membershipId)),
+      });
+    }
+    if (path.includes('/memberships/') && method === 'DELETE') {
+      const membershipId = path.split('/').at(-1);
+      mockMembers = mockMembers.filter(({ id }) => id !== membershipId);
+      return route.fulfill({ status: 204 });
+    }
+    if (path.endsWith('/memberships')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockMembers),
       });
     }
     if (path.includes('/profile/sessions')) {
@@ -475,6 +532,16 @@ async function runQA() {
       );
       if (overflow) throw new Error('Desktop public landing has horizontal overflow');
       await checkAccessibility(page, 'Desktop public landing');
+
+      const supportForm = page.getByRole('form', { name: 'Contact AccessPulse support' });
+      await supportForm.getByLabel('Name').fill('Browser QA');
+      await supportForm.getByLabel('Email').fill('qa@example.test');
+      await supportForm.getByLabel('Subject').fill('Support delivery test');
+      await supportForm
+        .getByLabel('Message')
+        .fill('This checks that the support form only confirms an accepted backend request.');
+      await supportForm.getByRole('button', { name: 'Send support request' }).click();
+      await supportForm.getByRole('status').waitFor({ state: 'visible' });
 
       // Test auth mode switching
       await page.click('button:has-text("Get started")');
@@ -611,6 +678,41 @@ async function runQA() {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
         path: join(ARTIFACT_DIR, 'dashboard-manual-review-selector-1440px.png'),
+        fullPage: true,
+      });
+
+      console.log('Testing Team list, add, role, and removal flows...');
+      await page.goto(BASE_URL + '#organization', { waitUntil: 'networkidle' });
+      await page.locator('.team-list li').first().waitFor({ state: 'visible' });
+      if ((await page.locator('.team-list li').count()) !== 2)
+        throw new Error('Team list did not load the scoped members');
+      const addMemberForm = page.getByRole('form', { name: 'Add team member' });
+      await addMemberForm.getByLabel('Account email').fill('new-member@acme.test');
+      await addMemberForm.getByLabel('Access level').selectOption('admin');
+      await addMemberForm.getByRole('button', { name: 'Add team member' }).click();
+      await page.getByText('new-member@acme.test', { exact: true }).waitFor({ state: 'visible' });
+      let addedMemberRow = page
+        .locator('.team-list li')
+        .filter({ hasText: 'new-member@acme.test' });
+      await addedMemberRow.getByLabel('Role for new-member@acme.test').selectOption('member');
+      await addedMemberRow.getByRole('button', { name: 'Save role' }).click();
+      addedMemberRow = page.locator('.team-list li').filter({ hasText: 'new-member@acme.test' });
+      await addedMemberRow.getByText('Remove access for new-member@acme.test').click();
+      await addedMemberRow.getByRole('button', { name: 'Remove team access' }).click();
+      await page.getByText('new-member@acme.test', { exact: true }).waitFor({ state: 'hidden' });
+      if ((await page.locator('.team-list li').count()) !== 2)
+        throw new Error('Team removal did not refresh the scoped member list');
+      await checkAccessibility(page, 'Desktop Team and organization');
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-team-1440px.png'),
+        fullPage: true,
+      });
+
+      await page.goto(BASE_URL + '#support', { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'How can we help?' }).waitFor({ state: 'visible' });
+      await checkAccessibility(page, 'Authenticated support page');
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-support-1440px.png'),
         fullPage: true,
       });
 
@@ -761,7 +863,14 @@ async function runQA() {
       await setupApiRoutes(page, true);
       await page.goto(BASE_URL + '#sites', { waitUntil: 'networkidle' });
       await page.click('.site-row');
-      for (const route of ['site-overview', 'issues', 'organization', 'profile', 'security']) {
+      for (const route of [
+        'site-overview',
+        'issues',
+        'organization',
+        'profile',
+        'security',
+        'support',
+      ]) {
         await page.evaluate((next) => {
           window.location.hash = '#' + next;
         }, route);
@@ -806,6 +915,7 @@ async function runQA() {
         'organization',
         'profile',
         'security',
+        'support',
       ];
       for (const route of routesToTest) {
         await page.evaluate((r) => {
@@ -819,7 +929,7 @@ async function runQA() {
         console.log(
           `320px Route #${route}: scrollWidth=${scrollWidth}, clientWidth=${clientWidth}`,
         );
-        if (['overview', 'sites', 'scans', 'issues'].includes(route)) {
+        if (['overview', 'sites', 'scans', 'issues', 'support'].includes(route)) {
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({
             path: join(ARTIFACT_DIR, `dashboard-${route}-320px.png`),

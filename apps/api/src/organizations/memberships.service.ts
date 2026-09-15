@@ -30,20 +30,27 @@ export class MembershipsService {
     private readonly authorization: AuthorizationService,
   ) {}
 
-  async list(organizationId: string, userId: string): Promise<MembershipListItem[]> {
-    return this.database.client.membership.findMany({
-      where: {
-        organizationId,
-        organization: { archivedAt: null, memberships: { some: { userId } } },
+  async list(organizationId: string, auth: AuthContext): Promise<MembershipListItem[]> {
+    return this.database.client.$transaction(
+      async (transaction) => {
+        await this.authorization.resolveTenantWithClient(transaction, auth.userId, organizationId, [
+          'owner',
+          'admin',
+          'member',
+        ]);
+        return transaction.membership.findMany({
+          where: { organizationId, organization: { archivedAt: null } },
+          orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            role: true,
+            createdAt: true,
+            user: { select: { id: true, email: true, displayName: true } },
+          },
+        });
       },
-      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
-      select: {
-        id: true,
-        role: true,
-        createdAt: true,
-        user: { select: { id: true, email: true, displayName: true } },
-      },
-    });
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   async add(

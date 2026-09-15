@@ -12,6 +12,8 @@ New accounts receive a limited session and must verify email before organization
 
 The provider-neutral gateway contract is a server-to-server JSON `POST`: email receives `{from,to,subject,text}` and SMS receives `{from,to,text}`. Requests use Bearer authorization, `application/json`, `User-Agent: AccessPulse/1.0`, and a ten-second timeout. Development/test defaults to `MESSAGE_DELIVERY_MODE=memory`; set it explicitly to `http` with all gateway settings to exercise real delivery locally. Production rejects memory mode. Provider domain/sender verification and real delivery acceptance are external deployment requirements. Verification links expire after 60 minutes by default; mobile OTPs expire after 10 minutes and permit five failed attempts. `WEB_ORIGIN` is the authoritative, environment-specific origin for verification and password-reset links: use `http://localhost:3000` locally and `https://accesspulse.online` for the intended production domain.
 
+The Contact/Support form uses the same server-side email provider and requires a real `SUPPORT_EMAIL` recipient. If it is empty or provider delivery fails, the API returns a structured unavailable response and the UI does not show a success state. Support request contents are not persisted or logged by AccessPulse.
+
 ## Prerequisites
 
 - Node.js 22 or newer

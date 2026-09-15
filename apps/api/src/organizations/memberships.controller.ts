@@ -23,7 +23,7 @@ export class MembershipsController {
     @Req() request: AccessPulseRequest,
     @Param(new ZodValidationPipe(organizationParamsSchema)) params: { organizationId: string },
   ): Promise<MembershipListItem[]> {
-    return this.memberships.list(params.organizationId, requireAuthContext(request).userId);
+    return this.memberships.list(params.organizationId, requireAuthContext(request));
   }
 
   @RequireOrganizationRoles('owner', 'admin')

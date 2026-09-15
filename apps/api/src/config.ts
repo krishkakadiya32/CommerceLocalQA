@@ -67,6 +67,7 @@ export const appEnvironmentSchema = z
     EMAIL_DELIVERY_URL: z.string().default(''),
     EMAIL_DELIVERY_TOKEN: z.string().default(''),
     EMAIL_FROM: z.string().default(''),
+    SUPPORT_EMAIL: z.string().email().or(z.literal('')).default(''),
     SMS_DELIVERY_URL: z.string().default(''),
     SMS_DELIVERY_TOKEN: z.string().default(''),
     SMS_FROM: z.string().default(''),
