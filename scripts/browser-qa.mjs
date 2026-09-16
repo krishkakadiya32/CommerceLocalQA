@@ -58,6 +58,10 @@ const mockUser = {
   displayName: 'Alex Merchant',
   emailVerifiedAt: '2026-09-01T00:00:00Z',
   emailVerificationRequired: false,
+  phoneNumber: null,
+  phoneVerifiedAt: null,
+  passwordChangedAt: '2026-08-20T00:00:00Z',
+  createdAt: '2026-08-01T00:00:00Z',
 };
 const mockSession = {
   user: mockUser,
@@ -478,7 +482,22 @@ function setupApiRoutes(page, authenticated = false, supportAvailable = true) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([]),
+        body: JSON.stringify([
+          {
+            id: 'session-current',
+            current: true,
+            createdAt: '2026-09-10T12:00:00Z',
+            lastUsedAt: '2026-09-16T17:30:00Z',
+            expiresAt: '2026-10-10T12:00:00Z',
+          },
+          {
+            id: 'session-other',
+            current: false,
+            createdAt: '2026-09-08T08:00:00Z',
+            lastUsedAt: '2026-09-15T09:15:00Z',
+            expiresAt: '2026-10-08T08:00:00Z',
+          },
+        ]),
       });
     }
     if (path.includes('/profile')) {
@@ -781,6 +800,43 @@ async function runQA() {
       console.log(`Header Live Scan Tracker badge visible: ${hasLiveScanBadge}`);
       if (!hasLiveScanBadge)
         throw new Error('Missing live scan tracker badge in header during active scan');
+      if ((await page.getByLabel('Open My Profile').count()) !== 0)
+        throw new Error('Duplicate top-right profile trigger is still present');
+
+      console.log('Testing account sidebar and account settings routes...');
+      const accountNavigation = page.getByRole('navigation', { name: 'Account navigation' });
+      for (const label of [
+        'Personal information',
+        'Email & password',
+        'Security',
+        'Sessions',
+        'Contact support',
+        'Team & organization',
+        'Billing',
+        'Sign out',
+      ]) {
+        await accountNavigation.getByText(label, { exact: true }).waitFor({ state: 'visible' });
+      }
+      await page.goto(BASE_URL + '/app#profile', { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Personal information' }).waitFor();
+      await page.getByLabel('Display name').waitFor();
+      await checkAccessibility(page, 'Desktop personal information');
+      await page.goto(BASE_URL + '/app#email-password', { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Email & password' }).waitFor();
+      await page.getByRole('button', { name: 'Change password' }).waitFor();
+      await checkAccessibility(page, 'Desktop email and password');
+      await page.goto(BASE_URL + '/app#security', { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Security' }).waitFor();
+      await checkAccessibility(page, 'Desktop account security');
+      await page.goto(BASE_URL + '/app#sessions', { waitUntil: 'networkidle' });
+      await page.getByText('Current session', { exact: true }).waitFor();
+      await page.getByText('Other active session', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Sign out all other sessions' }).waitFor();
+      await checkAccessibility(page, 'Desktop account sessions');
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-account-sessions-1440px.png'),
+        fullPage: true,
+      });
 
       // Save Overview screenshot
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -1007,7 +1063,9 @@ async function runQA() {
         'issues',
         'organization',
         'profile',
+        'email-password',
         'security',
+        'sessions',
         'support',
       ]) {
         await page.evaluate((next) => {
@@ -1053,7 +1111,9 @@ async function runQA() {
         'billing',
         'organization',
         'profile',
+        'email-password',
         'security',
+        'sessions',
         'support',
       ];
       for (const route of routesToTest) {

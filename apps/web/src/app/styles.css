@@ -1277,7 +1277,8 @@ li {
   top: 0;
   z-index: 30;
   isolation: isolate;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .app-sidebar::before,
 .app-sidebar::after {
@@ -1375,6 +1376,67 @@ li {
   color: #fff;
   font-size: 0.82rem;
   min-height: 40px;
+}
+
+.mobile-account-link {
+  display: none !important;
+}
+
+.sidebar-account-navigation {
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  margin-top: 1rem;
+  padding: 1rem 0.45rem 0;
+}
+
+.sidebar-account-navigation .sidebar-label {
+  color: #82978d;
+}
+
+.sidebar-account-navigation nav {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.sidebar-account-navigation a,
+.sidebar-account-navigation button {
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: #afc0b8;
+  font-size: 0.78rem;
+  font-weight: 650;
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: 0.35rem 0.55rem;
+  text-align: left;
+  text-decoration: none;
+  width: 100%;
+}
+
+.sidebar-account-navigation a:hover,
+.sidebar-account-navigation a:focus-visible,
+.sidebar-account-navigation button:hover,
+.sidebar-account-navigation button:focus-visible,
+.sidebar-account-navigation a[aria-current='page'] {
+  background: rgb(255 255 255 / 8%);
+  color: #ffffff;
+}
+
+.sidebar-profile {
+  align-items: center;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  color: inherit;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
+  padding: 0.9rem 0.55rem 0.25rem;
+  text-decoration: none;
+}
+
+.sidebar-profile:hover,
+.sidebar-profile:focus-visible {
+  color: inherit;
 }
 .compact-form {
   border-top: 1px solid rgb(255 255 255 / 10%);
@@ -3750,6 +3812,9 @@ dd {
   max-width: 980px;
   padding-top: 2.5rem;
 }
+.account-mobile-navigation {
+  display: none;
+}
 .account-settings > .notice {
   display: block;
 }
@@ -3785,6 +3850,61 @@ dd {
   background: var(--surface-muted);
   border-radius: 8px;
   padding: 0.75rem;
+}
+.account-detail-list {
+  display: grid;
+  gap: 0;
+  margin: 1.25rem 0 0;
+}
+.account-detail-list > div {
+  align-items: center;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(140px, 0.45fr) minmax(0, 1fr);
+  padding: 0.85rem 0;
+}
+.account-detail-list dt,
+.session-list dt {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+.account-detail-list dd,
+.session-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.account-current-email {
+  font-size: 1rem;
+  margin-top: 1.25rem;
+}
+.account-security-actions {
+  margin-top: 1.25rem;
+}
+.account-security-note {
+  display: block;
+}
+.session-list > li {
+  display: grid;
+  gap: 0.8rem;
+}
+.session-list > li > div:first-child {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.session-list dl {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.session-list dl > div {
+  display: grid;
+  gap: 0.2rem;
 }
 .danger-zone {
   align-items: center;
@@ -4032,6 +4152,42 @@ dd {
   .sidebar-account nav {
     left: 0.25rem;
   }
+  .sidebar-account-navigation {
+    display: none;
+  }
+  .sidebar-profile {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .account-mobile-navigation {
+    display: flex;
+    gap: 0.45rem;
+    margin: 0 0 1.25rem;
+    max-width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.4rem;
+    scrollbar-width: thin;
+  }
+  .account-mobile-navigation a,
+  .account-mobile-navigation button {
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex: 0 0 auto;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.55rem 0.75rem;
+    text-decoration: none;
+  }
+  .account-mobile-navigation a[aria-current='page'],
+  .account-mobile-navigation button:hover {
+    background: var(--brand-soft);
+    border-color: #afd0c1;
+    color: var(--brand-strong);
+  }
   .metric-grid,
   .billing-panel .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4216,6 +4372,12 @@ dd {
   .sidebar-account {
     display: none;
   }
+  .sidebar-profile {
+    display: none;
+  }
+  .mobile-account-link {
+    display: flex !important;
+  }
   .primary-nav {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -4250,6 +4412,9 @@ dd {
   }
   .dashboard {
     padding: 1rem;
+  }
+  .session-list dl {
+    grid-template-columns: 1fr;
   }
   .page-heading {
     align-items: stretch;

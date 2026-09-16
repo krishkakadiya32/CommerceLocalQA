@@ -711,13 +711,9 @@ export function AccessPulseApp() {
   const [organizationCreating, setOrganizationCreating] = useState(false);
   const organizationCreatingRef = useRef(false);
 
-  const [accountView, setAccountView] = useState<'workspace' | 'profile' | 'security' | 'billing'>(
-    'workspace',
-  );
-  useEffect(() => {
-    if (route === 'profile' || route === 'security') setAccountView(route);
-    else if (accountView !== 'workspace') setAccountView('workspace');
-  }, [accountView, route]);
+  const accountView = ['profile', 'email-password', 'security', 'sessions'].includes(route)
+    ? (route as 'profile' | 'email-password' | 'security' | 'sessions')
+    : 'workspace';
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
   const [accountSessions, setAccountSessions] = useState<AccountSessionPayload[]>([]);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
@@ -807,18 +803,6 @@ export function AccessPulseApp() {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
     if (route === 'sites') navigate('site-overview');
-  }
-
-  function showWorkspaceSection(sectionId: 'organization' | 'billing'): void {
-    setAccountView('workspace');
-    navigate(sectionId);
-    if (typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(() => {
-        document
-          .getElementById(sectionId)
-          ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-      });
-    }
   }
 
   const loadWorkspace = useCallback(
@@ -947,7 +931,7 @@ export function AccessPulseApp() {
   }, []);
 
   useEffect(() => {
-    if (session && accountView !== 'workspace' && accountView !== 'billing') {
+    if (session && accountView !== 'workspace') {
       void loadAccount().catch((caught) =>
         setError(
           caught instanceof Error ? caught.message : 'Account settings could not be loaded.',
@@ -1861,312 +1845,610 @@ export function AccessPulseApp() {
     );
   }
 
+  const accountRoutes: AppRoute[] = ['profile', 'email-password', 'security', 'sessions'];
+  const authenticatedSidebar = (
+    <aside className="app-sidebar">
+      <a className="brand sidebar-brand" href="#overview">
+        <span className="brand-mark" aria-hidden="true">
+          AP
+        </span>
+        <span>AccessPulse</span>
+      </a>
+      <nav className="primary-nav" aria-label="Primary navigation">
+        <a
+          href="#overview"
+          data-mobile-label="Home"
+          aria-label="Overview"
+          aria-current={route === 'overview' ? 'page' : undefined}
+        >
+          <AppIcon name="overview" />
+          <span>Overview</span>
+        </a>
+        <a
+          href="#sites"
+          data-mobile-label="Websites"
+          aria-label="Websites"
+          aria-current={
+            ['sites', 'site-overview', 'site-settings'].includes(route) ? 'page' : undefined
+          }
+        >
+          <AppIcon name="sites" />
+          <span>Websites</span>
+        </a>
+        <span className="nav-section-label">Monitor</span>
+        <a
+          href="#scans"
+          data-mobile-hidden="true"
+          aria-label="Scans"
+          aria-current={route === 'scans' ? 'page' : undefined}
+        >
+          <AppIcon name="scans" />
+          <span>Scans</span>
+        </a>
+        <a
+          href="#issues"
+          data-mobile-label="Issues"
+          aria-label="Issues"
+          aria-current={route === 'issues' ? 'page' : undefined}
+        >
+          <AppIcon name="issues" />
+          <span>Issues</span>
+        </a>
+        <a
+          href="#manual-review"
+          data-mobile-label="Review"
+          aria-label="Human Review"
+          aria-current={route === 'manual-review' ? 'page' : undefined}
+        >
+          <AppIcon name="review" />
+          <span>Human Review</span>
+        </a>
+        <a
+          href="#evidence"
+          data-mobile-hidden="true"
+          aria-label="Evidence"
+          aria-current={route === 'evidence' ? 'page' : undefined}
+        >
+          <AppIcon name="evidence" />
+          <span>Evidence</span>
+        </a>
+        <a
+          className="mobile-account-link"
+          href="#profile"
+          data-mobile-label="Account"
+          aria-label="Account"
+          aria-current={accountRoutes.includes(route) || route === 'support' ? 'page' : undefined}
+        >
+          <AppIcon name="organization" />
+          <span>Account</span>
+        </a>
+      </nav>
+      <div className="sidebar-context">
+        <span className="sidebar-label">Workspace</span>
+        <select
+          id="organization-selector"
+          aria-label="Current organization"
+          value={session.activeOrganizationId ?? ''}
+          disabled={pendingAction === 'switch-organization'}
+          onChange={(event) => void switchOrganization(event.target.value)}
+        >
+          <option value="" disabled>
+            Select an organization
+          </option>
+          {session.organizations.map(({ organization, role }) => (
+            <option key={organization.id} value={organization.id}>
+              {organization.name} · {role}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="sidebar-account-navigation">
+        <span className="sidebar-label">Account</span>
+        <nav aria-label="Account navigation">
+          <a href="#profile" aria-current={route === 'profile' ? 'page' : undefined}>
+            Personal information
+          </a>
+          <a href="#email-password" aria-current={route === 'email-password' ? 'page' : undefined}>
+            Email &amp; password
+          </a>
+          <a href="#security" aria-current={route === 'security' ? 'page' : undefined}>
+            Security
+          </a>
+          <a href="#sessions" aria-current={route === 'sessions' ? 'page' : undefined}>
+            Sessions
+          </a>
+          <a href="#support" aria-current={route === 'support' ? 'page' : undefined}>
+            Contact support
+          </a>
+          <a href="#organization" aria-current={route === 'organization' ? 'page' : undefined}>
+            Team &amp; organization
+          </a>
+          <a href="#billing" aria-current={route === 'billing' ? 'page' : undefined}>
+            Billing
+          </a>
+          <button type="button" onClick={() => void signOut()}>
+            Sign out
+          </button>
+        </nav>
+      </div>
+      <div className="sidebar-spacer" />
+      <a className="sidebar-profile" href="#profile" aria-label="Open Personal information">
+        <span className="account-avatar" aria-hidden="true">
+          {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
+        </span>
+        <span className="account-summary">
+          <strong>{session.user.displayName ?? session.user.email}</strong>
+          <small>{session.user.email}</small>
+        </span>
+      </a>
+    </aside>
+  );
+
+  const authenticatedHeader = (
+    <header className="app-header">
+      <div>
+        <span className="topbar-label">Current workspace</span>
+        <strong>{dashboard?.organization.name ?? 'Select an organization'}</strong>
+      </div>
+      <div className="topbar-actions">
+        {activeScan ? (
+          <a
+            href="#scans"
+            className="header-live-scan-badge"
+            aria-label="Scan in progress, view scan details"
+            title={selectedSite ? `Scan running for ${selectedSite.name}` : 'Scan in progress'}
+          >
+            <span className="scan-live-pulse" aria-hidden="true" />
+            <span className="header-live-scan-text">
+              Scan running{selectedSite ? ` · ${selectedSite.name}` : ''}
+            </span>
+          </a>
+        ) : null}
+        {selectedSite?.status === 'active' ? <StatusBadge value="monitoring_ready" /> : null}
+      </div>
+    </header>
+  );
+
   if (route === 'support') {
     return (
       <main className="app-shell support-page-shell">
         <a className="skip-link" href="#support-content">
           Skip to support form
         </a>
-        <header className="app-header">
-          <button className="brand text-button" type="button" onClick={() => navigate('overview')}>
-            <span className="brand-mark" aria-hidden="true">
-              AP
-            </span>{' '}
-            AccessPulse
-          </button>
-          <button className="secondary-button" type="button" onClick={() => navigate('overview')}>
-            Back to workspace
-          </button>
-        </header>
-        <section id="support-content" className="dashboard support-page" tabIndex={-1}>
-          <div className="support-page-intro">
-            <p className="eyebrow">AccessPulse support</p>
-            <h1>How can we help?</h1>
-            <p>
-              Tell us what you were trying to do and what happened. If message delivery is
-              unavailable, we will say so clearly and your form will remain available to try again.
-            </p>
-            <div className="support-principles" aria-label="Support request guidance">
-              <span>
-                <AppIcon name="check" /> Include the website or feature involved
-              </span>
-              <span>
-                <AppIcon name="check" /> Describe the result you expected
-              </span>
-              <span>
-                <AppIcon name="shield" /> Never share passwords or secret keys
-              </span>
-            </div>
+        <div className="workspace-layout">
+          {authenticatedSidebar}
+          <div className="app-frame">
+            {authenticatedHeader}
+            <section id="support-content" className="dashboard support-page" tabIndex={-1}>
+              <nav className="account-mobile-navigation" aria-label="Account settings">
+                <a href="#profile">Personal information</a>
+                <a href="#email-password">Email &amp; password</a>
+                <a href="#security">Security</a>
+                <a href="#sessions">Sessions</a>
+                <a href="#support" aria-current="page">
+                  Contact support
+                </a>
+                <a href="#organization">Team &amp; organization</a>
+                <a href="#billing">Billing</a>
+                <button type="button" onClick={() => void signOut()}>
+                  Sign out
+                </button>
+              </nav>
+              <div className="support-page-intro">
+                <p className="eyebrow">AccessPulse support</p>
+                <h1>How can we help?</h1>
+                <p>
+                  Tell us what you were trying to do and what happened. If message delivery is
+                  unavailable, we will say so clearly and your form will remain available to try
+                  again.
+                </p>
+                <div className="support-principles" aria-label="Support request guidance">
+                  <span>
+                    <AppIcon name="check" /> Include the website or feature involved
+                  </span>
+                  <span>
+                    <AppIcon name="check" /> Describe the result you expected
+                  </span>
+                  <span>
+                    <AppIcon name="shield" /> Never share passwords or secret keys
+                  </span>
+                </div>
+              </div>
+              <div className="card support-page-card">
+                <SupportForm
+                  request={apiRequest}
+                  defaultName={session.user.displayName ?? ''}
+                  defaultEmail={session.user.email}
+                />
+              </div>
+            </section>
           </div>
-          <div className="card support-page-card">
-            <SupportForm
-              request={apiRequest}
-              defaultName={session.user.displayName ?? ''}
-              defaultEmail={session.user.email}
-            />
-          </div>
-        </section>
+        </div>
       </main>
     );
   }
 
-  if (accountView === 'profile' || accountView === 'security') {
+  if (accountRoutes.includes(route)) {
+    const accountPageCopy = {
+      profile: {
+        title: 'Personal information',
+        description: 'Manage the identity shown across your AccessPulse workspaces.',
+      },
+      'email-password': {
+        title: 'Email & password',
+        description: 'Update your sign-in email and password using verified account controls.',
+      },
+      security: {
+        title: 'Security',
+        description: 'Review the protections and recovery state for your account.',
+      },
+      sessions: {
+        title: 'Sessions',
+        description: 'Review where your AccessPulse account is currently active.',
+      },
+    }[accountView as Exclude<typeof accountView, 'workspace'>];
     return (
       <main className="app-shell">
         <a className="skip-link" href="#account-content">
           Skip to account settings
         </a>
-        <header className="app-header">
-          <button className="brand text-button" type="button" onClick={() => navigate('overview')}>
-            <span className="brand-mark" aria-hidden="true">
-              AP
-            </span>{' '}
-            AccessPulse
-          </button>
-          <details className="user-menu">
-            <summary aria-label="Open account menu">
-              <span className="account-avatar" aria-hidden="true">
-                {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
-              </span>
-              <span>{session.user.displayName ?? session.user.email}</span>
-            </summary>
-            <nav aria-label="Account menu">
-              <button type="button" onClick={() => navigate('profile')}>
-                My Profile
-              </button>
-              <button type="button" onClick={() => navigate('security')}>
-                Security
-              </button>
-              <button type="button" onClick={() => navigate('support')}>
-                Contact support
-              </button>
-              <button type="button" onClick={() => showWorkspaceSection('organization')}>
-                Organization
-              </button>
-              <button type="button" onClick={() => showWorkspaceSection('billing')}>
-                Billing
-              </button>
-              <button type="button" onClick={() => void signOut()}>
-                Sign out
-              </button>
-            </nav>
-          </details>
-        </header>
-        <section id="account-content" className="dashboard account-settings" tabIndex={-1}>
-          <div className="page-heading">
-            <div>
-              <p className="eyebrow">Account settings</p>
-              <h1>{accountView === 'profile' ? 'My Profile' : 'Security'}</h1>
-              <p>
-                {accountView === 'profile'
-                  ? 'Manage the identity attached to your AccessPulse account.'
-                  : 'Protect your account, password, and active sessions.'}
-              </p>
-            </div>
-            <nav className="section-tabs" aria-label="Account settings sections">
-              <button
-                className={accountView === 'profile' ? 'active' : ''}
-                type="button"
-                onClick={() => navigate('profile')}
-              >
-                Profile
-              </button>
-              <button
-                className={accountView === 'security' ? 'active' : ''}
-                type="button"
-                onClick={() => navigate('security')}
-              >
-                Security
-              </button>
-            </nav>
-          </div>
-          {accountMessage ? (
-            <p className="notice" role="status">
-              {accountMessage}
-            </p>
-          ) : null}
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {!profile ? (
-            <p role="status">Loading account details…</p>
-          ) : accountView === 'profile' ? (
-            <>
-              <section className="card settings-card">
-                <div className="settings-card-heading">
-                  <span>
-                    <AppIcon name="organization" />
-                  </span>
-                  <div>
-                    <h2>Personal information</h2>
-                    <p>Your name is shown to members of your organizations.</p>
-                  </div>
-                </div>
-                <form
-                  key={`${profile.id}:${profile.displayName ?? ''}`}
-                  onSubmit={(event) => void submitProfile(event)}
+        <div className="workspace-layout">
+          {authenticatedSidebar}
+          <div className="app-frame">
+            {authenticatedHeader}
+            <section id="account-content" className="dashboard account-settings" tabIndex={-1}>
+              <nav className="account-mobile-navigation" aria-label="Account settings">
+                <a href="#profile" aria-current={route === 'profile' ? 'page' : undefined}>
+                  Personal information
+                </a>
+                <a
+                  href="#email-password"
+                  aria-current={route === 'email-password' ? 'page' : undefined}
                 >
-                  <label>
-                    Display name
-                    <input
-                      name="displayName"
-                      defaultValue={profile.displayName ?? ''}
-                      required
-                      maxLength={80}
-                    />
-                  </label>
-                  <button type="submit" disabled={pendingAction === 'save-profile'}>
-                    {pendingAction === 'save-profile' ? 'Saving…' : 'Save profile'}
-                  </button>
-                </form>
-                <p>
-                  Account created{' '}
-                  <time dateTime={profile.createdAt}>{formatUtcDate(profile.createdAt)}</time>
-                </p>
-              </section>
-              <section className="card settings-card">
-                <div className="settings-card-heading">
-                  <span>
-                    <AppIcon name="mail" />
-                  </span>
-                  <div>
-                    <h2>Email verification</h2>
-                    <p>Your verified address protects account recovery and access.</p>
-                  </div>
-                </div>
-                <p>
-                  <a href={`mailto:${profile.email}`}>{profile.email}</a>{' '}
-                  <StatusBadge value={profile.emailVerifiedAt ? 'verified' : 'not_verified'} />
-                </p>
-                <form onSubmit={(event) => void submitEmailChange(event)}>
-                  <label>
-                    New email
-                    <input
-                      name="email"
-                      type="email"
-                      required
-                      maxLength={254}
-                      placeholder="new-address@company.com"
-                    />
-                  </label>
-                  <label>
-                    Current password
-                    <input
-                      name="currentPassword"
-                      type="password"
-                      autoComplete="current-password"
-                      required
-                      minLength={12}
-                      placeholder="Enter current password"
-                    />
-                  </label>
-                  <button type="submit" disabled={pendingAction === 'change-email'}>
-                    {pendingAction === 'change-email' ? 'Sending…' : 'Verify a new email'}
-                  </button>
-                </form>
-              </section>
-            </>
-          ) : (
-            <>
-              <section className="card settings-card">
-                <div className="settings-card-heading">
-                  <span>
-                    <AppIcon name="shield" />
-                  </span>
-                  <div>
-                    <h2>Password</h2>
-                    <p>Use a unique password with at least 12 characters.</p>
-                  </div>
-                </div>
-                <form onSubmit={(event) => void submitPasswordChange(event)}>
-                  <label>
-                    Current password
-                    <input
-                      name="currentPassword"
-                      type="password"
-                      autoComplete="current-password"
-                      required
-                      minLength={12}
-                      placeholder="Enter current password"
-                    />
-                  </label>
-                  <label>
-                    New password
-                    <input
-                      name="password"
-                      type="password"
-                      autoComplete="new-password"
-                      required
-                      minLength={12}
-                      maxLength={128}
-                      placeholder="At least 12 characters"
-                    />
-                  </label>
-                  <label>
-                    Confirm new password
-                    <input
-                      name="confirmPassword"
-                      type="password"
-                      autoComplete="new-password"
-                      required
-                      minLength={12}
-                      maxLength={128}
-                      placeholder="Re-enter new password"
-                    />
-                  </label>
-                  <button type="submit" disabled={pendingAction === 'change-password'}>
-                    {pendingAction === 'change-password' ? 'Updating…' : 'Change password'}
-                  </button>
-                </form>
-              </section>
-              <section className="card settings-card">
-                <div className="settings-card-heading">
-                  <span>
-                    <AppIcon name="scans" />
-                  </span>
-                  <div>
-                    <h2>Sessions</h2>
-                    <p>Review where your AccessPulse account is currently active.</p>
-                  </div>
-                </div>
-                <ul>
-                  {accountSessions.map((item) => (
-                    <li key={item.id}>
-                      {item.current ? 'Current session' : 'Other session'} · last active{' '}
-                      <time dateTime={item.lastUsedAt}>{formatUtcDateTime(item.lastUsedAt)}</time>
-                    </li>
-                  ))}
-                </ul>
-                {accountSessions.filter((item) => !item.current).length === 0 ? (
-                  <p className="muted-copy">No other active sessions were found.</p>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={accountSessions.every((item) => item.current)}
-                  onClick={() =>
-                    setConfirmationIntent({
-                      kind: 'revoke-sessions',
-                      title: 'Sign out all other sessions?',
-                      description:
-                        'Your current session will remain active. Every other session will need to sign in again.',
-                    })
-                  }
-                >
-                  Sign out all other sessions
+                  Email &amp; password
+                </a>
+                <a href="#security" aria-current={route === 'security' ? 'page' : undefined}>
+                  Security
+                </a>
+                <a href="#sessions" aria-current={route === 'sessions' ? 'page' : undefined}>
+                  Sessions
+                </a>
+                <a href="#support">Contact support</a>
+                <a href="#organization">Team &amp; organization</a>
+                <a href="#billing">Billing</a>
+                <button type="button" onClick={() => void signOut()}>
+                  Sign out
                 </button>
-                <button type="button" className="secondary-button" onClick={() => void signOut()}>
-                  Sign out current session
-                </button>
-              </section>
-            </>
-          )}
-          <div className="notice">
-            <strong>Assessment reminder</strong>
-            <p>{PRODUCT_DISCLAIMER}</p>
+              </nav>
+              <div className="page-heading">
+                <div>
+                  <p className="eyebrow">Account settings</p>
+                  <h1>{accountPageCopy.title}</h1>
+                  <p>{accountPageCopy.description}</p>
+                </div>
+              </div>
+              {accountMessage ? (
+                <p className="notice" role="status">
+                  {accountMessage}
+                </p>
+              ) : null}
+              {error ? (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              {!profile ? <p role="status">Loading account details…</p> : null}
+              {profile && accountView === 'profile' ? (
+                <>
+                  <section className="card settings-card">
+                    <div className="settings-card-heading">
+                      <span>
+                        <AppIcon name="organization" />
+                      </span>
+                      <div>
+                        <h2>Your profile</h2>
+                        <p>Your display name is visible to people in your workspaces.</p>
+                      </div>
+                    </div>
+                    <form
+                      key={`${profile.id}:${profile.displayName ?? ''}`}
+                      onSubmit={(event) => void submitProfile(event)}
+                    >
+                      <label>
+                        Display name
+                        <input
+                          name="displayName"
+                          autoComplete="name"
+                          defaultValue={profile.displayName ?? ''}
+                          required
+                          maxLength={80}
+                        />
+                      </label>
+                      <button type="submit" disabled={pendingAction === 'save-profile'}>
+                        {pendingAction === 'save-profile' ? 'Saving…' : 'Save personal information'}
+                      </button>
+                    </form>
+                  </section>
+                  <section className="card settings-card account-context-card">
+                    <div className="settings-card-heading">
+                      <span>
+                        <AppIcon name="sites" />
+                      </span>
+                      <div>
+                        <h2>Account context</h2>
+                        <p>Your identity and currently selected workspace.</p>
+                      </div>
+                    </div>
+                    <dl className="account-detail-list">
+                      <div>
+                        <dt>Email</dt>
+                        <dd>
+                          {profile.email}{' '}
+                          <StatusBadge
+                            value={profile.emailVerifiedAt ? 'verified' : 'not_verified'}
+                          />
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Current workspace</dt>
+                        <dd>{dashboard?.organization.name ?? 'No workspace selected'}</dd>
+                      </div>
+                      <div>
+                        <dt>Workspace role</dt>
+                        <dd>{activeRole ? humanizeCategory(activeRole) : 'No active role'}</dd>
+                      </div>
+                      <div>
+                        <dt>Account created</dt>
+                        <dd>
+                          <time dateTime={profile.createdAt}>
+                            {formatUtcDate(profile.createdAt)}
+                          </time>
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                </>
+              ) : null}
+              {profile && accountView === 'email-password' ? (
+                <>
+                  <section className="card settings-card">
+                    <div className="settings-card-heading">
+                      <span>
+                        <AppIcon name="mail" />
+                      </span>
+                      <div>
+                        <h2>Email address</h2>
+                        <p>
+                          Your verified email is used for sign-in, recovery, and security notices.
+                        </p>
+                      </div>
+                    </div>
+                    <p className="account-current-email">
+                      <strong>{profile.email}</strong>{' '}
+                      <StatusBadge value={profile.emailVerifiedAt ? 'verified' : 'not_verified'} />
+                    </p>
+                    <form onSubmit={(event) => void submitEmailChange(event)}>
+                      <label>
+                        New email address
+                        <input
+                          name="email"
+                          type="email"
+                          autoComplete="email"
+                          required
+                          maxLength={254}
+                          placeholder="new-address@company.com"
+                        />
+                      </label>
+                      <label>
+                        Current password
+                        <input
+                          name="currentPassword"
+                          type="password"
+                          autoComplete="current-password"
+                          required
+                          minLength={12}
+                          placeholder="Confirm with your current password"
+                        />
+                      </label>
+                      <p className="form-hint">
+                        Your current email remains active until the new address is verified.
+                      </p>
+                      <button type="submit" disabled={pendingAction === 'change-email'}>
+                        {pendingAction === 'change-email'
+                          ? 'Sending confirmation…'
+                          : 'Send verification to new email'}
+                      </button>
+                    </form>
+                  </section>
+                  <section className="card settings-card">
+                    <div className="settings-card-heading">
+                      <span>
+                        <AppIcon name="shield" />
+                      </span>
+                      <div>
+                        <h2>Change password</h2>
+                        <p>Use a unique password with at least 12 characters.</p>
+                      </div>
+                    </div>
+                    <form onSubmit={(event) => void submitPasswordChange(event)}>
+                      <label>
+                        Current password
+                        <input
+                          name="currentPassword"
+                          type="password"
+                          autoComplete="current-password"
+                          required
+                          minLength={12}
+                          placeholder="Enter current password"
+                        />
+                      </label>
+                      <label>
+                        New password
+                        <input
+                          name="password"
+                          type="password"
+                          autoComplete="new-password"
+                          required
+                          minLength={12}
+                          maxLength={128}
+                          placeholder="At least 12 characters"
+                        />
+                      </label>
+                      <label>
+                        Confirm new password
+                        <input
+                          name="confirmPassword"
+                          type="password"
+                          autoComplete="new-password"
+                          required
+                          minLength={12}
+                          maxLength={128}
+                          placeholder="Re-enter new password"
+                        />
+                      </label>
+                      <button type="submit" disabled={pendingAction === 'change-password'}>
+                        {pendingAction === 'change-password' ? 'Updating…' : 'Change password'}
+                      </button>
+                    </form>
+                  </section>
+                </>
+              ) : null}
+              {profile && accountView === 'security' ? (
+                <>
+                  <section className="card settings-card">
+                    <div className="settings-card-heading">
+                      <span>
+                        <AppIcon name="shield" />
+                      </span>
+                      <div>
+                        <h2>Account protections</h2>
+                        <p>Security-sensitive values are never displayed in AccessPulse.</p>
+                      </div>
+                    </div>
+                    <dl className="account-detail-list">
+                      <div>
+                        <dt>Email verification</dt>
+                        <dd>
+                          <StatusBadge
+                            value={profile.emailVerifiedAt ? 'verified' : 'not_verified'}
+                          />
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Password</dt>
+                        <dd>
+                          {profile.passwordChangedAt
+                            ? `Last changed ${formatUtcDate(profile.passwordChangedAt)}`
+                            : 'Protected by your account password'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Active sessions</dt>
+                        <dd>{accountSessions.length}</dd>
+                      </div>
+                    </dl>
+                    <div className="button-row account-security-actions">
+                      <a className="button-link" href="#email-password">
+                        Update email or password
+                      </a>
+                      <a className="secondary-button button-link" href="#sessions">
+                        Review sessions
+                      </a>
+                    </div>
+                  </section>
+                  <section className="notice account-security-note">
+                    <strong>Secure recovery</strong>
+                    <p>
+                      Email changes and password resets use expiring, single-use verification links.
+                      Changing your password signs out your other active sessions.
+                    </p>
+                  </section>
+                </>
+              ) : null}
+              {profile && accountView === 'sessions' ? (
+                <section className="card settings-card session-settings-card">
+                  <div className="settings-card-heading">
+                    <span>
+                      <AppIcon name="scans" />
+                    </span>
+                    <div>
+                      <h2>Active sessions</h2>
+                      <p>These are the active sign-ins currently recorded for your account.</p>
+                    </div>
+                  </div>
+                  <ul className="session-list">
+                    {accountSessions.map((item) => (
+                      <li key={item.id}>
+                        <div>
+                          <strong>
+                            {item.current ? 'Current session' : 'Other active session'}
+                          </strong>
+                          {item.current ? <StatusBadge value="current" /> : null}
+                        </div>
+                        <dl>
+                          <div>
+                            <dt>Created</dt>
+                            <dd>
+                              <time dateTime={item.createdAt}>
+                                {formatUtcDateTime(item.createdAt)}
+                              </time>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Last active</dt>
+                            <dd>
+                              <time dateTime={item.lastUsedAt}>
+                                {formatUtcDateTime(item.lastUsedAt)}
+                              </time>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Expires</dt>
+                            <dd>
+                              <time dateTime={item.expiresAt}>
+                                {formatUtcDateTime(item.expiresAt)}
+                              </time>
+                            </dd>
+                          </div>
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                  {accountSessions.filter((item) => !item.current).length === 0 ? (
+                    <p className="muted-copy">No other active sessions were found.</p>
+                  ) : null}
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      disabled={accountSessions.every((item) => item.current)}
+                      onClick={() =>
+                        setConfirmationIntent({
+                          kind: 'revoke-sessions',
+                          title: 'Sign out all other sessions?',
+                          description:
+                            'Your current session will remain active. Every other session will need to sign in again.',
+                        })
+                      }
+                    >
+                      Sign out all other sessions
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void signOut()}
+                    >
+                      Sign out current session
+                    </button>
+                  </div>
+                </section>
+              ) : null}
+              <div className="notice">
+                <strong>Assessment reminder</strong>
+                <p>{PRODUCT_DISCLAIMER}</p>
+              </div>
+            </section>
           </div>
-        </section>
+        </div>
         <ConfirmationDialog
           intent={confirmationIntent}
           busy={confirmationBusy}
@@ -2201,178 +2483,9 @@ export function AccessPulseApp() {
         Skip to dashboard content
       </a>
       <div className="workspace-layout" id="workspace">
-        <aside className="app-sidebar">
-          <a className="brand sidebar-brand" href="#workspace-content">
-            <span className="brand-mark" aria-hidden="true">
-              AP
-            </span>
-            <span>AccessPulse</span>
-          </a>
-          <nav className="primary-nav" aria-label="Primary navigation">
-            <a
-              href="#overview"
-              data-mobile-label="Home"
-              aria-label="Overview"
-              aria-current={route === 'overview' ? 'page' : undefined}
-            >
-              <AppIcon name="overview" />
-              <span>Overview</span>
-            </a>
-            <a
-              href="#sites"
-              data-mobile-label="Websites"
-              aria-label="Websites"
-              aria-current={
-                ['sites', 'site-overview', 'site-settings'].includes(route) ? 'page' : undefined
-              }
-            >
-              <AppIcon name="sites" />
-              <span>Websites</span>
-            </a>
-            <span className="nav-section-label">Monitor</span>
-            <a
-              href="#scans"
-              data-mobile-hidden="true"
-              aria-label="Scans"
-              aria-current={route === 'scans' ? 'page' : undefined}
-            >
-              <AppIcon name="scans" />
-              <span>Scans</span>
-            </a>
-            <a
-              href="#issues"
-              data-mobile-label="Issues"
-              aria-label="Issues"
-              aria-current={route === 'issues' ? 'page' : undefined}
-            >
-              <AppIcon name="issues" />
-              <span>Issues</span>
-            </a>
-            <a
-              href="#manual-review"
-              data-mobile-label="Review"
-              aria-label="Human Review"
-              aria-current={route === 'manual-review' ? 'page' : undefined}
-            >
-              <AppIcon name="review" />
-              <span>Human Review</span>
-            </a>
-            <a
-              href="#evidence"
-              data-mobile-hidden="true"
-              aria-label="Evidence"
-              aria-current={route === 'evidence' ? 'page' : undefined}
-            >
-              <AppIcon name="evidence" />
-              <span>Evidence</span>
-            </a>
-            <span className="nav-section-label">Manage</span>
-            <a
-              href="#billing"
-              data-mobile-hidden="true"
-              aria-label="Billing"
-              aria-current={route === 'billing' ? 'page' : undefined}
-            >
-              <AppIcon name="billing" />
-              <span>Billing</span>
-            </a>
-            <a
-              href="#organization"
-              data-mobile-label="Team"
-              aria-label="Team & organization"
-              aria-current={route === 'organization' ? 'page' : undefined}
-            >
-              <AppIcon name="organization" />
-              <span>Team & organization</span>
-            </a>
-            <a href="#support" data-mobile-hidden="true" aria-label="Contact support">
-              <AppIcon name="mail" />
-              <span>Support</span>
-            </a>
-          </nav>
-          <div className="sidebar-context">
-            <span className="sidebar-label">Workspace</span>
-            <select
-              id="organization-selector"
-              aria-label="Current organization"
-              value={session.activeOrganizationId ?? ''}
-              disabled={pendingAction === 'switch-organization'}
-              onChange={(event) => void switchOrganization(event.target.value)}
-            >
-              <option value="" disabled>
-                Select an organization
-              </option>
-              {session.organizations.map(({ organization, role }) => (
-                <option key={organization.id} value={organization.id}>
-                  {organization.name} · {role}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="sidebar-spacer" />
-          <details className="sidebar-account user-menu">
-            <summary aria-label="Open account menu">
-              <span className="account-avatar" aria-hidden="true">
-                {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
-              </span>
-              <span className="account-summary">
-                <strong>{session.user.displayName ?? session.user.email}</strong>
-                <small>{session.user.email}</small>
-              </span>
-            </summary>
-            <nav aria-label="Account menu">
-              <button type="button" onClick={() => navigate('profile')}>
-                My Profile
-              </button>
-              <button type="button" onClick={() => navigate('security')}>
-                Security
-              </button>
-              <button type="button" onClick={() => navigate('support')}>
-                Contact support
-              </button>
-              <a href="#organization">Team &amp; organization</a>
-              <a href="#billing">Billing</a>
-              <button type="button" onClick={() => void signOut()}>
-                Sign out
-              </button>
-            </nav>
-          </details>
-        </aside>
+        {authenticatedSidebar}
         <div className="app-frame">
-          <header className="app-header">
-            <div>
-              <span className="topbar-label">Current workspace</span>
-              <strong>{dashboard?.organization.name ?? 'Select an organization'}</strong>
-            </div>
-            <div className="topbar-actions">
-              {activeScan ? (
-                <a
-                  href="#scans"
-                  className="header-live-scan-badge"
-                  aria-label="Scan in progress, view scan details"
-                  title={
-                    selectedSite ? `Scan running for ${selectedSite.name}` : 'Scan in progress'
-                  }
-                >
-                  <span className="scan-live-pulse" aria-hidden="true" />
-                  <span className="header-live-scan-text">
-                    Scan running{selectedSite ? ` · ${selectedSite.name}` : ''}
-                  </span>
-                </a>
-              ) : null}
-              {selectedSite?.status === 'active' ? <StatusBadge value="monitoring_ready" /> : null}
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => navigate('profile')}
-                aria-label="Open My Profile"
-              >
-                <span className="account-avatar" aria-hidden="true">
-                  {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
-                </span>
-              </button>
-            </div>
-          </header>
+          {authenticatedHeader}
           <section
             id="workspace-content"
             className={`dashboard route-${route}`}
@@ -2452,13 +2565,6 @@ export function AccessPulseApp() {
                     {organizationCreating ? 'Creating organization…' : 'Create organization'}
                   </button>
                 </form>
-                {dashboard ? (
-                  <nav className="settings-links" aria-label="Related account settings">
-                    <a href="#billing">Plan &amp; billing</a>
-                    <a href="#profile">My profile</a>
-                    <a href="#security">Security</a>
-                  </nav>
-                ) : null}
                 {activeRole === 'owner' ? (
                   <details className="danger-zone">
                     <summary>Delete organization data</summary>
