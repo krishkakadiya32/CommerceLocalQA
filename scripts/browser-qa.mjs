@@ -803,8 +803,14 @@ async function runQA() {
       if ((await page.getByLabel('Open My Profile').count()) !== 0)
         throw new Error('Duplicate top-right profile trigger is still present');
 
-      console.log('Testing account sidebar and account settings routes...');
-      const accountNavigation = page.getByRole('navigation', { name: 'Account navigation' });
+      console.log('Testing the account popup and account settings routes...');
+      const accountTrigger = page.getByRole('button', { name: 'Open account menu' });
+      if ((await accountTrigger.count()) !== 1)
+        throw new Error('Expected one bottom-sidebar account entry point');
+      if ((await page.getByRole('menu', { name: 'Account menu' }).count()) !== 0)
+        throw new Error('Account menu should be closed initially');
+      await accountTrigger.click();
+      const accountNavigation = page.getByRole('menu', { name: 'Account menu' });
       for (const label of [
         'Personal information',
         'Email & password',
@@ -817,6 +823,29 @@ async function runQA() {
       ]) {
         await accountNavigation.getByText(label, { exact: true }).waitFor({ state: 'visible' });
       }
+      if ((await accountNavigation.getByRole('separator').count()) !== 1)
+        throw new Error('Account menu is missing the sign-out separator');
+      await page.keyboard.press('End');
+      if ((await page.evaluate(() => document.activeElement?.textContent?.trim())) !== 'Sign out')
+        throw new Error('End did not move focus to the final account menu item');
+      await page.keyboard.press('Home');
+      if (
+        (await page.evaluate(() => document.activeElement?.textContent?.trim())) !==
+        'Personal information'
+      )
+        throw new Error('Home did not move focus to the first account menu item');
+      await checkAccessibility(page, 'Desktop account menu');
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-account-menu-1440px.png'),
+        fullPage: true,
+      });
+      await page.keyboard.press('Escape');
+      await accountNavigation.waitFor({ state: 'hidden' });
+      if ((await accountTrigger.getAttribute('aria-expanded')) !== 'false')
+        throw new Error('Escape did not collapse the account menu');
+      await accountTrigger.click();
+      await page.locator('h1#dashboard-title').click();
+      await accountNavigation.waitFor({ state: 'hidden' });
       await page.goto(BASE_URL + '/app#profile', { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: 'Personal information' }).waitFor();
       await page.getByLabel('Display name').waitFor();
@@ -1158,6 +1187,27 @@ async function runQA() {
           );
         }
       }
+      const mobileAccountTrigger = page.getByRole('button', { name: 'Open account menu' });
+      await mobileAccountTrigger.click();
+      const mobileAccountMenu = page.getByRole('menu', { name: 'Account menu' });
+      await mobileAccountMenu.waitFor({ state: 'visible' });
+      const menuBox = await mobileAccountMenu.boundingBox();
+      if (
+        !menuBox ||
+        menuBox.x < 0 ||
+        menuBox.y < 0 ||
+        menuBox.x + menuBox.width > 320 ||
+        menuBox.y + menuBox.height > 640
+      ) {
+        throw new Error(`320px account menu escaped the viewport: ${JSON.stringify(menuBox)}`);
+      }
+      await checkAccessibility(page, 'Mobile account menu');
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'dashboard-account-menu-320px.png'),
+        fullPage: true,
+      });
+      await page.keyboard.press('Escape');
+      await mobileAccountMenu.waitFor({ state: 'hidden' });
 
       // Check Remediation Grid layout on 320px (MUST BE 1 COLUMN, NOT 2)
       await page.evaluate(() => {

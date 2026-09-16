@@ -65,14 +65,16 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
   });
 
   it('provides accessible account, verification, recovery, and session controls', () => {
-    expect(source).not.toContain('Open account menu');
     expect(source).not.toContain('Open My Profile');
-    expect(source).toContain('Account navigation');
+    expect(source).toContain('Open account menu');
+    expect(source).toContain('aria-haspopup="menu"');
+    expect(source).toContain('aria-label="Account menu"');
+    expect(source).not.toContain('sidebar-account-navigation');
+    expect(source).not.toContain('account-mobile-navigation');
     expect(source).toContain('Personal information');
     expect(source).toContain('Email &amp; password');
     expect(source).toContain('Security');
     expect(source).toContain('Sessions');
-    expect(source).toContain('Open Personal information');
     expect(source).toContain('Verify your email');
     expect(source).toContain('Resend verification email');
     expect(authSource).toContain('Forgot password?');

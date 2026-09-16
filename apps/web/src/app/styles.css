@@ -1378,65 +1378,85 @@ li {
   min-height: 40px;
 }
 
-.mobile-account-link {
-  display: none !important;
-}
-
-.sidebar-account-navigation {
+.sidebar-account-menu {
   border-top: 1px solid rgb(255 255 255 / 10%);
-  margin-top: 1rem;
-  padding: 1rem 0.45rem 0;
+  flex: 0 0 auto;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
+  position: relative;
 }
 
-.sidebar-account-navigation .sidebar-label {
-  color: #82978d;
+.sidebar-profile {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  color: inherit;
+  display: flex;
+  gap: 0.65rem;
+  justify-content: flex-start;
+  min-height: 48px;
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  width: 100%;
 }
 
-.sidebar-account-navigation nav {
+.sidebar-profile:hover,
+.sidebar-profile:focus-visible {
+  background: rgb(255 255 255 / 8%);
+  border-color: transparent;
+  color: inherit;
+}
+
+.sidebar-account-menu nav {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  bottom: calc(100% + 0.55rem);
+  box-shadow: var(--shadow-lg);
   display: grid;
-  gap: 0.1rem;
+  left: 0;
+  max-height: calc(100vh - 6rem);
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0.45rem;
+  position: absolute;
+  width: 100%;
+  z-index: 80;
 }
 
-.sidebar-account-navigation a,
-.sidebar-account-navigation button {
+.sidebar-account-menu nav a,
+.sidebar-account-menu nav button {
   background: transparent;
   border: 0;
   border-radius: 7px;
-  color: #afc0b8;
-  font-size: 0.78rem;
-  font-weight: 650;
+  color: var(--ink);
+  font-size: 0.84rem;
   justify-content: flex-start;
-  min-height: 32px;
-  padding: 0.35rem 0.55rem;
+  min-height: 38px;
+  padding: 0.5rem 0.65rem;
   text-align: left;
   text-decoration: none;
   width: 100%;
 }
 
-.sidebar-account-navigation a:hover,
-.sidebar-account-navigation a:focus-visible,
-.sidebar-account-navigation button:hover,
-.sidebar-account-navigation button:focus-visible,
-.sidebar-account-navigation a[aria-current='page'] {
-  background: rgb(255 255 255 / 8%);
-  color: #ffffff;
+.sidebar-account-menu nav a:hover,
+.sidebar-account-menu nav a:focus-visible,
+.sidebar-account-menu nav button:hover,
+.sidebar-account-menu nav button:focus-visible,
+.sidebar-account-menu nav a[aria-current='page'] {
+  background: var(--surface-muted);
+  border-color: transparent;
+  color: var(--ink);
 }
 
-.sidebar-profile {
-  align-items: center;
-  border-top: 1px solid rgb(255 255 255 / 10%);
-  color: inherit;
-  display: flex;
-  flex: 0 0 auto;
-  gap: 0.65rem;
-  margin-top: 0.5rem;
-  padding: 0.9rem 0.55rem 0.25rem;
-  text-decoration: none;
+.account-menu-separator {
+  border-top: 1px solid var(--border);
+  margin: 0.35rem 0.25rem;
 }
 
-.sidebar-profile:hover,
-.sidebar-profile:focus-visible {
-  color: inherit;
+.sidebar-account-menu nav button:last-child {
+  color: #9f2f2b;
 }
 .compact-form {
   border-top: 1px solid rgb(255 255 255 / 10%);
@@ -1481,26 +1501,6 @@ li {
   flex: 1;
   min-height: 1rem;
 }
-.sidebar-account {
-  border-top: 1px solid rgb(255 255 255 / 10%);
-  padding: 0.8rem 0.4rem 0;
-  position: relative;
-}
-.sidebar-account summary {
-  align-items: center;
-  border-radius: 9px;
-  cursor: pointer;
-  display: flex;
-  gap: 0.65rem;
-  list-style: none;
-  padding: 0.55rem;
-}
-.sidebar-account summary::-webkit-details-marker {
-  display: none;
-}
-.sidebar-account summary:hover {
-  background: rgb(255 255 255 / 7%);
-}
 .account-avatar {
   align-items: center;
   background: #d9ebe3;
@@ -1533,48 +1533,6 @@ li {
   color: #91a59b;
   font-size: 0.69rem;
 }
-.user-menu nav {
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  display: grid;
-  min-width: 210px;
-  padding: 0.45rem;
-  position: absolute;
-  z-index: 50;
-}
-
-.app-header > .user-menu {
-  min-width: 0;
-  max-width: 50%;
-  overflow-wrap: anywhere;
-}
-.sidebar-account nav {
-  bottom: calc(100% + 0.5rem);
-  left: 0.4rem;
-}
-.user-menu nav a,
-.user-menu nav button {
-  background: transparent;
-  border-color: transparent;
-  border-radius: 7px;
-  color: var(--ink);
-  font-size: 0.84rem;
-  justify-content: flex-start;
-  min-height: 38px;
-  padding: 0.5rem 0.65rem;
-  text-align: left;
-  text-decoration: none;
-  width: 100%;
-}
-.user-menu nav a:hover,
-.user-menu nav button:hover {
-  background: var(--surface-muted);
-  border-color: transparent;
-  color: var(--ink);
-}
-
 .app-frame {
   min-width: 0;
 }
@@ -3812,9 +3770,6 @@ dd {
   max-width: 980px;
   padding-top: 2.5rem;
 }
-.account-mobile-navigation {
-  display: none;
-}
 .account-settings > .notice {
   display: block;
 }
@@ -4146,47 +4101,17 @@ dd {
     justify-content: center;
     padding-inline: 0;
   }
-  .sidebar-account summary {
-    justify-content: center;
-  }
-  .sidebar-account nav {
-    left: 0.25rem;
-  }
-  .sidebar-account-navigation {
-    display: none;
-  }
   .sidebar-profile {
     justify-content: center;
     padding-inline: 0;
   }
-  .account-mobile-navigation {
-    display: flex;
-    gap: 0.45rem;
-    margin: 0 0 1.25rem;
-    max-width: 100%;
-    overflow-x: auto;
-    padding-bottom: 0.4rem;
-    scrollbar-width: thin;
-  }
-  .account-mobile-navigation a,
-  .account-mobile-navigation button {
-    background: var(--surface-raised);
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    flex: 0 0 auto;
-    font: inherit;
-    font-size: 0.78rem;
-    font-weight: 700;
-    padding: 0.55rem 0.75rem;
-    text-decoration: none;
-  }
-  .account-mobile-navigation a[aria-current='page'],
-  .account-mobile-navigation button:hover {
-    background: var(--brand-soft);
-    border-color: #afd0c1;
-    color: var(--brand-strong);
+  .sidebar-account-menu nav {
+    bottom: 0.75rem;
+    left: 84px;
+    max-height: calc(100vh - 1.5rem);
+    overflow-y: auto;
+    position: fixed;
+    width: min(280px, calc(100vw - 100px));
   }
   .metric-grid,
   .billing-panel .metric-grid {
@@ -4372,17 +4297,12 @@ dd {
   .sidebar-account {
     display: none;
   }
-  .sidebar-profile {
-    display: none;
-  }
-  .mobile-account-link {
-    display: flex !important;
-  }
   .primary-nav {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    flex: 1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     overflow-x: visible;
-    width: 100%;
+    width: auto;
   }
   .primary-nav a[data-mobile-hidden='true'],
   .primary-nav .nav-section-label {
@@ -4398,6 +4318,35 @@ dd {
     font-size: 0.58rem;
     font-weight: 750;
     line-height: 1;
+  }
+  .sidebar-account-menu {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    width: 20%;
+  }
+  .sidebar-profile {
+    flex-direction: column;
+    gap: 0.15rem;
+    min-height: 52px;
+    padding: 0;
+  }
+  .sidebar-profile::after {
+    color: #a9bbb2;
+    content: 'Account';
+    font-size: 0.65rem;
+    font-weight: 700;
+  }
+  .sidebar-profile .account-avatar {
+    height: 22px;
+    width: 22px;
+  }
+  .sidebar-account-menu nav {
+    bottom: 72px;
+    left: auto;
+    max-height: calc(100vh - 88px);
+    right: 0.65rem;
+    width: min(300px, calc(100vw - 1.3rem));
   }
   .primary-nav .app-icon {
     height: 20px;

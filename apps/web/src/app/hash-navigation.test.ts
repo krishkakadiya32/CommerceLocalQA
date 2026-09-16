@@ -151,13 +151,13 @@ async function renderAt(
 }
 
 function expectWorkspace(route: keyof typeof workspaceRoutes) {
-  const navigationLabel =
-    route === 'billing' || route === 'organization' ? 'Account navigation' : 'Primary navigation';
-  const current = renderer!.root
-    .findByProps({ 'aria-label': navigationLabel })
-    .findAllByProps({ href: `#${route}` })
-    .filter((link) => link.props['aria-current'] === 'page');
-  expect(current).toHaveLength(1);
+  if (route !== 'billing' && route !== 'organization') {
+    const current = renderer!.root
+      .findByProps({ 'aria-label': 'Primary navigation' })
+      .findAllByProps({ href: `#${route}` })
+      .filter((link) => link.props['aria-current'] === 'page');
+    expect(current).toHaveLength(1);
+  }
   expect(renderer!.root.findByProps({ id: 'dashboard-title' }).children).toEqual([
     route === 'overview' ? organization.name : workspaceRoutes[route],
   ]);
@@ -283,8 +283,12 @@ describe('workspace hash navigation', () => {
       if (url.pathname === '/v1/auth/logout') return Response.json({}, { status: 503 });
       return undefined;
     });
+    await clickButton(renderer!.root.findByProps({ 'aria-label': 'Open account menu' }));
     await clickButton(
-      renderer!.root.findAllByType('button').find((button) => button.children[0] === 'Sign out')!,
+      renderer!.root
+        .findByProps({ 'aria-label': 'Account menu' })
+        .findAllByType('button')
+        .find((button) => button.children[0] === 'Sign out')!,
     );
     expectWorkspace('overview');
     expect(JSON.stringify(renderer!.root.findByProps({ role: 'alert' }).children)).toContain(
@@ -447,10 +451,11 @@ describe('workspace hash navigation', () => {
   it('follows sidebar links and browser back/forward with matching content and selection', async () => {
     const browser = await renderAt('#overview');
     for (const route of Object.keys(workspaceRoutes) as (keyof typeof workspaceRoutes)[]) {
+      if (route === 'billing' || route === 'organization') {
+        await clickButton(renderer!.root.findByProps({ 'aria-label': 'Open account menu' }));
+      }
       const navigationLabel =
-        route === 'billing' || route === 'organization'
-          ? 'Account navigation'
-          : 'Primary navigation';
+        route === 'billing' || route === 'organization' ? 'Account menu' : 'Primary navigation';
       const link = renderer!.root
         .findByProps({ 'aria-label': navigationLabel })
         .findByProps({ href: `#${route}` });
@@ -504,16 +509,18 @@ describe('workspace hash navigation', () => {
 
   it('leaves account settings for Billing/Organization and restores settings through history', async () => {
     const browser = await renderAt('#sites');
+    await clickButton(renderer!.root.findByProps({ 'aria-label': 'Open account menu' }));
     act(() => {
-      browser.location.hash = renderer!.root.findByProps({
-        'aria-label': 'Open Personal information',
-      }).props.href;
+      browser.location.hash = renderer!.root
+        .findByProps({ 'aria-label': 'Account menu' })
+        .findByProps({ href: '#profile' }).props.href;
     });
     expect(browser.location.hash).toBe('#profile');
     expect(renderer!.root.findByType('h1').children).toEqual(['Personal information']);
+    await clickButton(renderer!.root.findByProps({ 'aria-label': 'Open account menu' }));
     act(() => {
       browser.location.hash = renderer!.root
-        .findByProps({ 'aria-label': 'Account navigation' })
+        .findByProps({ 'aria-label': 'Account menu' })
         .findByProps({ href: '#billing' }).props.href;
     });
     expectWorkspace('billing');
@@ -522,9 +529,10 @@ describe('workspace hash navigation', () => {
       await Promise.resolve();
     });
     expect(renderer!.root.findByType('h1').children).toEqual(['Personal information']);
+    await clickButton(renderer!.root.findByProps({ 'aria-label': 'Open account menu' }));
     act(() => {
       browser.location.hash = renderer!.root
-        .findByProps({ 'aria-label': 'Account navigation' })
+        .findByProps({ 'aria-label': 'Account menu' })
         .findByProps({ href: '#organization' }).props.href;
     });
     expectWorkspace('organization');

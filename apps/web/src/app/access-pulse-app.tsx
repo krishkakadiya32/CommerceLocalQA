@@ -717,6 +717,9 @@ export function AccessPulseApp() {
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
   const [accountSessions, setAccountSessions] = useState<AccountSessionPayload[]>([]);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const accountMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [verificationLink, setVerificationLink] = useState<{
     challengeId: string;
     token: string;
@@ -747,6 +750,30 @@ export function AccessPulseApp() {
     (dashboard?.scans.active ?? 0) > 0 ||
     scans.some((scan) => scan.status === 'queued' || scan.status === 'running');
 
+  useEffect(() => {
+    setAccountMenuOpen(false);
+  }, [route]);
+
+  useEffect(() => {
+    if (!accountMenuOpen || typeof document === 'undefined') return;
+
+    accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!accountMenuRef.current?.contains(event.target as Node)) setAccountMenuOpen(false);
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setAccountMenuOpen(false);
+      accountMenuTriggerRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [accountMenuOpen]);
+
   function beginAction(action: string): boolean {
     if (pendingActionsRef.current.has(action)) return false;
     pendingActionsRef.current.add(action);
@@ -757,6 +784,25 @@ export function AccessPulseApp() {
   function finishAction(action: string): void {
     pendingActionsRef.current.delete(action);
     setPendingAction((current) => (current === action ? null : current));
+  }
+
+  function handleAccountMenuKeyDown(event: KeyboardEvent<HTMLElement>): void {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? items.length - 1
+          : event.key === 'ArrowUp'
+            ? (currentIndex - 1 + items.length) % items.length
+            : (currentIndex + 1) % items.length;
+    items[nextIndex]?.focus();
   }
 
   const clearSiteData = useCallback(() => {
@@ -1912,16 +1958,6 @@ export function AccessPulseApp() {
           <AppIcon name="evidence" />
           <span>Evidence</span>
         </a>
-        <a
-          className="mobile-account-link"
-          href="#profile"
-          data-mobile-label="Account"
-          aria-label="Account"
-          aria-current={accountRoutes.includes(route) || route === 'support' ? 'page' : undefined}
-        >
-          <AppIcon name="organization" />
-          <span>Account</span>
-        </a>
       </nav>
       <div className="sidebar-context">
         <span className="sidebar-label">Workspace</span>
@@ -1942,45 +1978,96 @@ export function AccessPulseApp() {
           ))}
         </select>
       </div>
-      <div className="sidebar-account-navigation">
-        <span className="sidebar-label">Account</span>
-        <nav aria-label="Account navigation">
-          <a href="#profile" aria-current={route === 'profile' ? 'page' : undefined}>
-            Personal information
-          </a>
-          <a href="#email-password" aria-current={route === 'email-password' ? 'page' : undefined}>
-            Email &amp; password
-          </a>
-          <a href="#security" aria-current={route === 'security' ? 'page' : undefined}>
-            Security
-          </a>
-          <a href="#sessions" aria-current={route === 'sessions' ? 'page' : undefined}>
-            Sessions
-          </a>
-          <a href="#support" aria-current={route === 'support' ? 'page' : undefined}>
-            Contact support
-          </a>
-          <a href="#organization" aria-current={route === 'organization' ? 'page' : undefined}>
-            Team &amp; organization
-          </a>
-          <a href="#billing" aria-current={route === 'billing' ? 'page' : undefined}>
-            Billing
-          </a>
-          <button type="button" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </nav>
-      </div>
       <div className="sidebar-spacer" />
-      <a className="sidebar-profile" href="#profile" aria-label="Open Personal information">
-        <span className="account-avatar" aria-hidden="true">
-          {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
-        </span>
-        <span className="account-summary">
-          <strong>{session.user.displayName ?? session.user.email}</strong>
-          <small>{session.user.email}</small>
-        </span>
-      </a>
+      <div className="sidebar-account-menu" ref={accountMenuRef}>
+        {accountMenuOpen ? (
+          <nav
+            id="account-menu"
+            role="menu"
+            aria-label="Account menu"
+            onKeyDown={handleAccountMenuKeyDown}
+          >
+            <a
+              role="menuitem"
+              href="#profile"
+              aria-current={route === 'profile' ? 'page' : undefined}
+              onClick={() => setAccountMenuOpen(false)}
+            >
+              Personal information
+            </a>
+            <a
+              role="menuitem"
+              href="#email-password"
+              aria-current={route === 'email-password' ? 'page' : undefined}
+              onClick={() => setAccountMenuOpen(false)}
+            >
+              Email &amp; password
+            </a>
+            <a
+              role="menuitem"
+              href="#security"
+              aria-current={route === 'security' ? 'page' : undefined}
+              onClick={() => setAccountMenuOpen(false)}
+            >
+              Security
+            </a>
+            <a
+              role="menuitem"
+              href="#sessions"
+              aria-current={route === 'sessions' ? 'page' : undefined}
+              onClick={() => setAccountMenuOpen(false)}
+            >
+              Sessions
+            </a>
+            <a
+              role="menuitem"
+              href="#support"
+              aria-current={route === 'support' ? 'page' : undefined}
+              onClick={() => setAccountMenuOpen(false)}
+            >
+              Contact support
+            </a>
+            <a
+              role="menuitem"
+              href="#organization"
+              aria-current={route === 'organization' ? 'page' : undefined}
+              onClick={() => setAccountMenuOpen(false)}
+            >
+              Team &amp; organization
+            </a>
+            <a
+              role="menuitem"
+              href="#billing"
+              aria-current={route === 'billing' ? 'page' : undefined}
+              onClick={() => setAccountMenuOpen(false)}
+            >
+              Billing
+            </a>
+            <div className="account-menu-separator" role="separator" />
+            <button role="menuitem" type="button" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </nav>
+        ) : null}
+        <button
+          ref={accountMenuTriggerRef}
+          className="sidebar-profile"
+          type="button"
+          aria-controls="account-menu"
+          aria-expanded={accountMenuOpen}
+          aria-haspopup="menu"
+          aria-label="Open account menu"
+          onClick={() => setAccountMenuOpen((current) => !current)}
+        >
+          <span className="account-avatar" aria-hidden="true">
+            {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
+          </span>
+          <span className="account-summary">
+            <strong>{session.user.displayName ?? session.user.email}</strong>
+            <small>{session.user.email}</small>
+          </span>
+        </button>
+      </div>
     </aside>
   );
 
@@ -2020,20 +2107,6 @@ export function AccessPulseApp() {
           <div className="app-frame">
             {authenticatedHeader}
             <section id="support-content" className="dashboard support-page" tabIndex={-1}>
-              <nav className="account-mobile-navigation" aria-label="Account settings">
-                <a href="#profile">Personal information</a>
-                <a href="#email-password">Email &amp; password</a>
-                <a href="#security">Security</a>
-                <a href="#sessions">Sessions</a>
-                <a href="#support" aria-current="page">
-                  Contact support
-                </a>
-                <a href="#organization">Team &amp; organization</a>
-                <a href="#billing">Billing</a>
-                <button type="button" onClick={() => void signOut()}>
-                  Sign out
-                </button>
-              </nav>
               <div className="support-page-intro">
                 <p className="eyebrow">AccessPulse support</p>
                 <h1>How can we help?</h1>
@@ -2097,29 +2170,6 @@ export function AccessPulseApp() {
           <div className="app-frame">
             {authenticatedHeader}
             <section id="account-content" className="dashboard account-settings" tabIndex={-1}>
-              <nav className="account-mobile-navigation" aria-label="Account settings">
-                <a href="#profile" aria-current={route === 'profile' ? 'page' : undefined}>
-                  Personal information
-                </a>
-                <a
-                  href="#email-password"
-                  aria-current={route === 'email-password' ? 'page' : undefined}
-                >
-                  Email &amp; password
-                </a>
-                <a href="#security" aria-current={route === 'security' ? 'page' : undefined}>
-                  Security
-                </a>
-                <a href="#sessions" aria-current={route === 'sessions' ? 'page' : undefined}>
-                  Sessions
-                </a>
-                <a href="#support">Contact support</a>
-                <a href="#organization">Team &amp; organization</a>
-                <a href="#billing">Billing</a>
-                <button type="button" onClick={() => void signOut()}>
-                  Sign out
-                </button>
-              </nav>
               <div className="page-heading">
                 <div>
                   <p className="eyebrow">Account settings</p>
