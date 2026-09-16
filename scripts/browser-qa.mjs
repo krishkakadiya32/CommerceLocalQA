@@ -50,6 +50,62 @@ async function checkAccessibility(page, label) {
   console.log(`✅ ${label}: axe-core WCAG 2.1 A/AA checks passed`);
 }
 
+async function checkAccountMenuKeyboard(page) {
+  const trigger = page.getByRole('button', { name: 'Open account menu' });
+  const menu = page.getByRole('menu', { name: 'Account menu' });
+  const expectFocusedItem = async (name) => {
+    if (
+      !(await menu
+        .getByRole('menuitem', { name, exact: true })
+        .evaluate((el) => el === document.activeElement))
+    )
+      throw new Error(`Account menu keyboard focus did not reach ${name}`);
+  };
+
+  await trigger.focus();
+  await page.keyboard.press('ArrowDown');
+  await menu.waitFor({ state: 'visible', timeout: 3000 });
+  await expectFocusedItem('Personal information');
+  await page.keyboard.press('ArrowUp');
+  await expectFocusedItem('Sign out');
+  await page.keyboard.press('ArrowDown');
+  await expectFocusedItem('Personal information');
+  await page.keyboard.press('s');
+  await expectFocusedItem('Security');
+  await page.keyboard.press('s');
+  await expectFocusedItem('Sessions');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  if (!(await trigger.evaluate((el) => el === document.activeElement)))
+    throw new Error('Escape did not return focus to the account trigger');
+
+  await page.keyboard.press('ArrowUp');
+  await menu.waitFor({ state: 'visible' });
+  await expectFocusedItem('Sign out');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Tab');
+  await menu.waitFor({ state: 'hidden', timeout: 3000 });
+  if (await trigger.evaluate((el) => el === document.activeElement))
+    throw new Error('Tab did not continue beyond the account menu');
+
+  await trigger.click();
+  await page.keyboard.press('Shift+Tab');
+  await menu.waitFor({ state: 'hidden', timeout: 3000 });
+  await trigger.click();
+  await page.getByRole('link', { name: 'Overview', exact: true }).focus();
+  await menu.waitFor({ state: 'hidden', timeout: 3000 });
+
+  await trigger.click();
+  await page.keyboard.press('Space');
+  await page.getByRole('heading', { name: 'Personal information', exact: true }).waitFor();
+  await menu.waitFor({ state: 'hidden' });
+  if (!(await trigger.evaluate((el) => el === document.activeElement)))
+    throw new Error('Account navigation left focus on a removed menu item');
+  console.log(
+    '✅ Account menu: keyboard opening, wrapping, typeahead, Tab, Space, and focus recovery',
+  );
+}
+
 // Mock payloads for commercial SaaS testing
 const mockOrganization = { id: 'org-1', name: 'Acme Commerce', slug: 'acme-commerce' };
 const mockUser = {
@@ -846,6 +902,7 @@ async function runQA() {
       await accountTrigger.click();
       await page.locator('h1#dashboard-title').click();
       await accountNavigation.waitFor({ state: 'hidden' });
+      await checkAccountMenuKeyboard(page);
       await page.goto(BASE_URL + '/app#profile', { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: 'Personal information' }).waitFor();
       await page.getByLabel('Display name').waitFor();
@@ -1070,6 +1127,7 @@ async function runQA() {
       );
       console.log(`Tablet authenticated overflow: ${overflow}`);
       if (overflow) throw new Error('Tablet layout has horizontal overflow');
+      await checkAccountMenuKeyboard(page);
 
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
@@ -1106,6 +1164,52 @@ async function runQA() {
       }
       await context.close();
       console.log('✅ 390px customer and account routes have no horizontal overflow');
+    }
+
+    for (const viewport of [
+      { width: 1440, height: 560 },
+      { width: 768, height: 480 },
+      { width: 390, height: 844 },
+      { width: 320, height: 480 },
+    ]) {
+      const context = await browser.newContext({ viewport });
+      const page = await context.newPage();
+      await setupApiRoutes(page, true);
+      await page.goto(BASE_URL + '/app#overview', { waitUntil: 'networkidle' });
+      await checkAccountMenuKeyboard(page);
+      await page.getByRole('button', { name: 'Open account menu' }).click();
+      const menu = page.getByRole('menu', { name: 'Account menu' });
+      const box = await menu.boundingBox();
+      if (
+        !box ||
+        box.x < 0 ||
+        box.y < 0 ||
+        box.x + box.width > viewport.width ||
+        box.y + box.height > viewport.height
+      )
+        throw new Error(
+          `Account menu outside ${viewport.width}x${viewport.height}: ${JSON.stringify(box)}`,
+        );
+      for (const label of ['Personal information', 'Sign out']) {
+        const item = menu.getByRole('menuitem', { name: label, exact: true });
+        await item.scrollIntoViewIfNeeded();
+        if (
+          !(await item.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return el.contains(
+              document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+            );
+          }))
+        )
+          throw new Error(`${label} is clipped at ${viewport.width}x${viewport.height}`);
+      }
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, `account-menu-${viewport.width}x${viewport.height}.png`),
+      });
+      await context.close();
+      console.log(
+        `✅ Account menu keyboard and visible bounds at ${viewport.width}x${viewport.height}`,
+      );
     }
 
     // 2.4 Mobile Viewport (320x640) - Authenticated (Crucial Constraint!)

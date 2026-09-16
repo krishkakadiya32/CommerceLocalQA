@@ -720,6 +720,7 @@ export function AccessPulseApp() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
   const accountMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const accountMenuOpenAtEndRef = useRef(false);
   const [verificationLink, setVerificationLink] = useState<{
     challengeId: string;
     token: string;
@@ -757,19 +758,25 @@ export function AccessPulseApp() {
   useEffect(() => {
     if (!accountMenuOpen || typeof document === 'undefined') return;
 
-    accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const closeOnOutsideClick = (event: PointerEvent) => {
+    const items = accountMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    const initialItem = accountMenuOpenAtEndRef.current ? items?.[items.length - 1] : items?.[0];
+    initialItem?.focus({ preventScroll: true });
+    initialItem?.scrollIntoView({ block: 'nearest' });
+    const closeOnOutsideInteraction = (event: Event) => {
       if (!accountMenuRef.current?.contains(event.target as Node)) setAccountMenuOpen(false);
     };
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      event.preventDefault();
       setAccountMenuOpen(false);
-      accountMenuTriggerRef.current?.focus();
+      accountMenuTriggerRef.current?.focus({ preventScroll: true });
     };
-    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('pointerdown', closeOnOutsideInteraction);
+    document.addEventListener('focusin', closeOnOutsideInteraction);
     document.addEventListener('keydown', closeOnEscape);
     return () => {
-      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('pointerdown', closeOnOutsideInteraction);
+      document.removeEventListener('focusin', closeOnOutsideInteraction);
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [accountMenuOpen]);
@@ -787,13 +794,35 @@ export function AccessPulseApp() {
   }
 
   function handleAccountMenuKeyDown(event: KeyboardEvent<HTMLElement>): void {
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (event.key === 'Tab') {
+      // Continue the page's natural tab order from the single account entry point.
+      setAccountMenuOpen(false);
+      accountMenuTriggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key === ' ' && event.target instanceof HTMLAnchorElement) {
+      event.preventDefault();
+      event.target.click();
+      return;
+    }
     const items = Array.from(
       event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
     );
     if (items.length === 0) return;
-    event.preventDefault();
     const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      if (event.key.length !== 1 || event.ctrlKey || event.altKey || event.metaKey) return;
+      const nextMatch = [
+        ...items.slice(currentIndex + 1),
+        ...items.slice(0, currentIndex + 1),
+      ].find((item) => item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase()));
+      if (nextMatch) {
+        event.preventDefault();
+        nextMatch.focus();
+      }
+      return;
+    }
+    event.preventDefault();
     const nextIndex =
       event.key === 'Home'
         ? 0
@@ -803,6 +832,11 @@ export function AccessPulseApp() {
             ? (currentIndex - 1 + items.length) % items.length
             : (currentIndex + 1) % items.length;
     items[nextIndex]?.focus();
+  }
+
+  function closeAccountMenu(): void {
+    setAccountMenuOpen(false);
+    accountMenuTriggerRef.current?.focus({ preventScroll: true });
   }
 
   const clearSiteData = useCallback(() => {
@@ -1989,62 +2023,77 @@ export function AccessPulseApp() {
           >
             <a
               role="menuitem"
+              tabIndex={-1}
               href="#profile"
               aria-current={route === 'profile' ? 'page' : undefined}
-              onClick={() => setAccountMenuOpen(false)}
+              onClick={closeAccountMenu}
             >
               Personal information
             </a>
             <a
               role="menuitem"
+              tabIndex={-1}
               href="#email-password"
               aria-current={route === 'email-password' ? 'page' : undefined}
-              onClick={() => setAccountMenuOpen(false)}
+              onClick={closeAccountMenu}
             >
               Email &amp; password
             </a>
             <a
               role="menuitem"
+              tabIndex={-1}
               href="#security"
               aria-current={route === 'security' ? 'page' : undefined}
-              onClick={() => setAccountMenuOpen(false)}
+              onClick={closeAccountMenu}
             >
               Security
             </a>
             <a
               role="menuitem"
+              tabIndex={-1}
               href="#sessions"
               aria-current={route === 'sessions' ? 'page' : undefined}
-              onClick={() => setAccountMenuOpen(false)}
+              onClick={closeAccountMenu}
             >
               Sessions
             </a>
             <a
               role="menuitem"
+              tabIndex={-1}
               href="#support"
               aria-current={route === 'support' ? 'page' : undefined}
-              onClick={() => setAccountMenuOpen(false)}
+              onClick={closeAccountMenu}
             >
               Contact support
             </a>
             <a
               role="menuitem"
+              tabIndex={-1}
               href="#organization"
               aria-current={route === 'organization' ? 'page' : undefined}
-              onClick={() => setAccountMenuOpen(false)}
+              onClick={closeAccountMenu}
             >
               Team &amp; organization
             </a>
             <a
               role="menuitem"
+              tabIndex={-1}
               href="#billing"
               aria-current={route === 'billing' ? 'page' : undefined}
-              onClick={() => setAccountMenuOpen(false)}
+              onClick={closeAccountMenu}
             >
               Billing
             </a>
             <div className="account-menu-separator" role="separator" />
-            <button role="menuitem" type="button" onClick={() => void signOut()}>
+            <button
+              role="menuitem"
+              tabIndex={-1}
+              type="button"
+              onClick={() => {
+                closeAccountMenu();
+                void signOut();
+              }}
+            >
               Sign out
             </button>
           </nav>
@@ -2053,11 +2102,20 @@ export function AccessPulseApp() {
           ref={accountMenuTriggerRef}
           className="sidebar-profile"
           type="button"
-          aria-controls="account-menu"
+          aria-controls={accountMenuOpen ? 'account-menu' : undefined}
           aria-expanded={accountMenuOpen}
           aria-haspopup="menu"
           aria-label="Open account menu"
-          onClick={() => setAccountMenuOpen((current) => !current)}
+          onClick={() => {
+            accountMenuOpenAtEndRef.current = false;
+            setAccountMenuOpen((current) => !current);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            event.preventDefault();
+            accountMenuOpenAtEndRef.current = event.key === 'ArrowUp';
+            setAccountMenuOpen(true);
+          }}
         >
           <span className="account-avatar" aria-hidden="true">
             {(session.user.displayName ?? session.user.email).charAt(0).toUpperCase()}
