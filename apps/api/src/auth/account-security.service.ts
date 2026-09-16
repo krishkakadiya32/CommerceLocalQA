@@ -65,7 +65,7 @@ export class AccountSecurityService {
       this.env.EMAIL_VERIFICATION_TTL_MINUTES,
     );
     try {
-      const url = new URL('/', this.env.WEB_ORIGIN);
+      const url = new URL('/app', this.env.WEB_ORIGIN);
       url.searchParams.set('action', 'verify-email');
       url.searchParams.set('challenge', issued.id);
       url.searchParams.set('token', issued.secret);
@@ -173,7 +173,7 @@ export class AccountSecurityService {
       this.env.EMAIL_VERIFICATION_TTL_MINUTES,
     );
     try {
-      const url = new URL('/', this.env.WEB_ORIGIN);
+      const url = new URL('/app', this.env.WEB_ORIGIN);
       url.searchParams.set('action', 'verify-email');
       url.searchParams.set('challenge', issued.id);
       url.searchParams.set('token', issued.secret);
@@ -303,7 +303,7 @@ export class AccountSecurityService {
       this.env.PASSWORD_RESET_TTL_MINUTES,
     );
     try {
-      const url = new URL('/', this.env.WEB_ORIGIN);
+      const url = new URL('/signin', this.env.WEB_ORIGIN);
       url.searchParams.set('action', 'reset-password');
       url.searchParams.set('challenge', issued.id);
       url.searchParams.set('token', issued.secret);

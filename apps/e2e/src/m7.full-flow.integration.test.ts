@@ -263,7 +263,7 @@ describe.skipIf(!enabled)(
 
       const context = await browser.newContext();
       const page = await context.newPage();
-      await page.goto(process.env.ACCESSPULSE_WEB_URL ?? WEB_ORIGIN);
+      await page.goto(`${process.env.ACCESSPULSE_WEB_URL ?? WEB_ORIGIN}/signin`);
       await page.getByLabel('Email').fill(emailA);
       await page.getByLabel('Password').fill(PASSWORD);
       await page
@@ -272,7 +272,7 @@ describe.skipIf(!enabled)(
         .click();
       await page.getByLabel('Current organization', { exact: true }).selectOption(organizationAId);
       await page.getByRole('heading', { name: 'M7 Full Flow A' }).waitFor();
-      await page.goto(`${WEB_ORIGIN}/#sites`);
+      await page.goto(`${WEB_ORIGIN}/app#sites`);
       expect(await page.locator('.site-detail').count()).toBe(0);
       await page.getByRole('button', { name: /M7 Full Flow Site/u }).click();
       await page.getByRole('button', { name: 'Get verification tag', exact: true }).click();
@@ -280,7 +280,7 @@ describe.skipIf(!enabled)(
       await page.getByRole('button', { name: 'Check that it is live', exact: true }).click();
       await page.getByRole('link', { name: 'Scan this website', exact: true }).waitFor();
       expect((await database.site.findUnique({ where: { id: siteId } }))?.status).toBe('active');
-      await page.goto(`${WEB_ORIGIN}/#scans`);
+      await page.goto(`${WEB_ORIGIN}/app#scans`);
       await page.getByRole('button', { name: 'Scan this website' }).click();
 
       let scan = await database.scan.findFirst({
@@ -336,7 +336,44 @@ describe.skipIf(!enabled)(
       expect(await evidencePage.locator('img').count()).toBeGreaterThan(0);
       expect(await page.locator('.form-error').allTextContents()).toEqual([]);
 
-      await page.goto(`${WEB_ORIGIN}/#issues`);
+      await page.goto(`${WEB_ORIGIN}/app#evidence`);
+      const reportForm = page.getByRole('form', { name: 'Client report settings' });
+      await reportForm.getByLabel('Prepared by').fill('AccessPulse Studio');
+      await reportForm.getByLabel('Client name').fill('Demo client — sample only');
+      await reportForm
+        .getByLabel('Client notes (optional)')
+        .fill('Demonstration using a local test website. This is not a real client audit.');
+      await reportForm.getByRole('button', { name: 'Build client report' }).click();
+      const reportPopup = context.waitForEvent('page');
+      await page.getByRole('button', { name: 'Preview / Save as PDF' }).click();
+      const reportPage = await reportPopup;
+      await reportPage.getByRole('heading', { name: 'Accessibility action plan.' }).waitFor();
+      await expect
+        .poll(() => reportPage.getByRole('button', { name: 'Print / Save as PDF' }).isEnabled())
+        .toBe(true);
+      expect(await reportPage.locator('img').first().getAttribute('src')).toMatch(
+        /^data:image\/png;base64,/,
+      );
+      expect(await reportPage.locator('body').innerText()).toContain('How to fix it');
+      const reportHtml = await reportPage.content();
+      expect(reportHtml).not.toContain('X-Amz-Signature');
+      expect(reportHtml).not.toContain('artifacts/');
+      await reportPage.pdf({
+        path: 'test-results/accesspulse-client-action-plan.pdf',
+        format: 'A4',
+        printBackground: true,
+      });
+      await reportPage.setViewportSize({ width: 390, height: 844 });
+      expect(
+        await reportPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await reportPage.screenshot({
+        path: 'test-results/accesspulse-client-action-plan-mobile.png',
+        fullPage: true,
+      });
+      await reportPage.close();
+
+      await page.goto(`${WEB_ORIGIN}/app#issues`);
       await page.getByRole('button', { name: 'View problem and fix' }).first().click();
       await page
         .getByRole('heading', { name: 'An image needs a text alternative', exact: true })
@@ -378,14 +415,14 @@ describe.skipIf(!enabled)(
         ).toEqual([]);
         expect(await issueDetail.getByText('How to fix', { exact: true }).isVisible()).toBe(true);
       }
-      await page.goto(`${WEB_ORIGIN}/#organization`);
+      await page.goto(`${WEB_ORIGIN}/app#organization`);
       await page.getByRole('region', { name: 'Organization settings' }).waitFor();
       expect(
         await page.getByRole('button', { name: 'Create organization', exact: true }).isVisible(),
       ).toBe(true);
       expect(await page.getByLabel('Switch organization', { exact: true }).isVisible()).toBe(true);
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${WEB_ORIGIN}/#manual-review`);
+      await page.goto(`${WEB_ORIGIN}/app#manual-review`);
       const reviewForm = page.locator('.manual-review-groups form').first();
       await reviewForm.getByLabel('Review state').selectOption('needs_review');
       await reviewForm
@@ -413,7 +450,7 @@ describe.skipIf(!enabled)(
           where: { siteId },
           orderBy: { createdAt: 'desc' },
         });
-        await page.goto(`${WEB_ORIGIN}/#scans`);
+        await page.goto(`${WEB_ORIGIN}/app#scans`);
         await page.getByRole('button', { name: 'Scan this website', exact: true }).click();
         await expect
           .poll(
@@ -431,7 +468,7 @@ describe.skipIf(!enabled)(
           where: { siteId, axeRuleId: 'image-alt' },
         });
         expect(finding?.status).toBe(expectedStatus);
-        await page.goto(`${WEB_ORIGIN}/#issues`);
+        await page.goto(`${WEB_ORIGIN}/app#issues`);
         await expect
           .poll(() => page.locator(`.issue-card .status-${expectedStatus}`).count(), {
             timeout: 10_000,
@@ -441,7 +478,7 @@ describe.skipIf(!enabled)(
         const detail = page.getByRole('region', { name: 'An image needs a text alternative' });
         await detail.locator(`.status-${expectedStatus}`).waitFor();
       }
-      await page.goto(`${WEB_ORIGIN}/#organization`);
+      await page.goto(`${WEB_ORIGIN}/app#organization`);
       const addMember = page.getByRole('form', { name: 'Add team member' });
       await addMember.getByLabel('Account email').fill(emailB);
       const memberAdded = page.waitForResponse(
@@ -479,7 +516,7 @@ describe.skipIf(!enabled)(
         'profile',
         'security',
       ]) {
-        await page.goto(`${WEB_ORIGIN}/#${route}`);
+        await page.goto(`${WEB_ORIGIN}/app#${route}`);
         await page.getByRole('heading', { level: 1 }).waitFor();
         await page.reload();
         await page.getByRole('heading', { level: 1 }).waitFor();
@@ -497,8 +534,8 @@ describe.skipIf(!enabled)(
         }
         expect(await page.locator('.form-error').allTextContents()).toEqual([]);
       }
-      await page.goto(`${WEB_ORIGIN}/#overview`);
-      await page.goto(`${WEB_ORIGIN}/#sites`);
+      await page.goto(`${WEB_ORIGIN}/app#overview`);
+      await page.goto(`${WEB_ORIGIN}/app#sites`);
       await page.goBack();
       expect(new URL(page.url()).hash).toBe('#overview');
       await page.goForward();

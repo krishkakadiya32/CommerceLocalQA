@@ -74,6 +74,8 @@ describe('post-M9 account security', () => {
     expect(verificationEmail?.text).toContain('secure, single-use link expires in 60 minutes');
     expect(verificationEmail?.text).toContain('Keep humans in the loop.');
     const link = linkFromLatestEmail();
+    expect(link.pathname).toBe('/app');
+    expect(link.searchParams.get('action')).toBe('verify-email');
     const challenge = await database.client.authChallenge.findUniqueOrThrow({
       where: { id: link.searchParams.get('challenge')! },
     });
@@ -335,6 +337,8 @@ describe('post-M9 account security', () => {
       .set('Origin', ORIGIN)
       .send({ email: changedEmail });
     const link = linkFromLatestEmail();
+    expect(link.pathname).toBe('/signin');
+    expect(link.searchParams.get('action')).toBe('reset-password');
     const payload = {
       challengeId: link.searchParams.get('challenge'),
       token: link.searchParams.get('token'),

@@ -7,6 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { AccessPulseApp } from './access-pulse-app';
 
 const source = readFileSync(new URL('./access-pulse-app.tsx', import.meta.url), 'utf8');
+const authSource = readFileSync(new URL('./auth-flow.tsx', import.meta.url), 'utf8');
+const homeSource = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8');
+const publicShellSource = readFileSync(new URL('./public-shell.tsx', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
 describe('AccessPulse dashboard accessibility and evidence safety', () => {
@@ -68,7 +71,7 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(source).toContain('Security');
     expect(source).toContain('Verify your email');
     expect(source).toContain('Resend verification email');
-    expect(source).toContain('Forgot password?');
+    expect(authSource).toContain('Forgot password?');
     expect(source).toContain('Sign out all other sessions');
     expect(source).toContain('Verified');
     expect(source).toContain('Not verified');
@@ -115,9 +118,9 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
   });
 
   it('prevents duplicate authentication submissions while requests are pending', () => {
-    expect(source).toContain('authSubmittingRef.current');
-    expect(source).toContain('aria-busy={authSubmitting}');
-    expect(source).toContain('Please wait…');
+    expect(authSource).toContain('submittingRef.current');
+    expect(authSource).toContain('aria-busy={submitting}');
+    expect(authSource).toContain('Please wait…');
   });
 
   it('includes visible focus, responsive navigation, and reduced-motion safeguards', () => {
@@ -127,19 +130,16 @@ describe('AccessPulse dashboard accessibility and evidence safety', () => {
     expect(styles).toContain('--critical-soft');
   });
 
-  it('uses the approved dimensional monitoring language without fabricated claims', () => {
-    expect(source).toContain('CommerceMonitoringScene');
-    expect(source).toContain('commerce-scene');
-    expect(source).toContain('auth-proof-strip');
-    expect(source).toContain('Public pages only');
-    expect(source).toContain('Private and time-bound');
-    expect(styles).toContain('perspective:');
-    expect(styles).toContain('@keyframes scene-float');
-    expect(source).not.toContain('10K+');
-    expect(source).not.toContain('$250M');
-    expect(source).not.toContain('Accessibility Score');
-    expect(source).not.toContain('WCAG compliant');
-    expect(source).not.toContain('ADA compliant');
+  it('uses truthful public product language without fabricated claims', () => {
+    expect(homeSource).toContain('Continuous accessibility monitoring');
+    expect(homeSource).toContain('reproducible evidence');
+    expect(publicShellSource).toContain('Automation supports—not replaces—expert review');
+    const publicSources = `${homeSource}\n${publicShellSource}`;
+    expect(publicSources).not.toContain('10K+');
+    expect(publicSources).not.toContain('$250M');
+    expect(publicSources).not.toContain('Accessibility Score');
+    expect(publicSources).not.toContain('WCAG compliant');
+    expect(publicSources).not.toContain('ADA compliant');
   });
 
   it('provides professional recovery, onboarding, failure, and pending-action states', () => {

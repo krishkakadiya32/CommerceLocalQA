@@ -284,7 +284,8 @@ const mockManualChecks = {
   ],
 };
 
-function setupApiRoutes(page, authenticated = false) {
+function setupApiRoutes(page, authenticated = false, supportAvailable = true) {
+  let signedIn = authenticated;
   let mockMembers = [
     {
       id: 'membership-owner',
@@ -305,6 +306,16 @@ function setupApiRoutes(page, authenticated = false) {
     const method = route.request().method();
 
     if (path === '/v1/support' && method === 'POST') {
+      if (!supportAvailable) {
+        return route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            title: 'Support delivery unavailable',
+            detail: 'Your message was not sent. Please try again later.',
+          }),
+        });
+      }
       return route.fulfill({
         status: 202,
         contentType: 'application/json',
@@ -312,8 +323,25 @@ function setupApiRoutes(page, authenticated = false) {
       });
     }
 
+    if ((path === '/v1/auth/login' || path === '/v1/auth/signup') && method === 'POST') {
+      signedIn = true;
+      return route.fulfill({
+        status: path.endsWith('signup') ? 201 : 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ user: mockUser }),
+      });
+    }
+
+    if (path === '/v1/auth/forgot-password' && method === 'POST') {
+      return route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Reset instructions accepted.' }),
+      });
+    }
+
     if (path === '/v1/auth/session') {
-      if (!authenticated) {
+      if (!signedIn) {
         return route.fulfill({
           status: 401,
           contentType: 'application/json',
@@ -327,7 +355,7 @@ function setupApiRoutes(page, authenticated = false) {
       });
     }
 
-    if (!authenticated) {
+    if (!signedIn) {
       return route.fulfill({
         status: 401,
         contentType: 'application/json',
@@ -521,6 +549,25 @@ async function runQA() {
       page.on('pageerror', (err) => consoleErrors.push(err.message));
 
       await setupApiRoutes(page, false);
+      const publicRoutes = [
+        '/',
+        '/product',
+        '/workflow',
+        '/reports',
+        '/security',
+        '/contact',
+        '/signin',
+        '/signup',
+      ];
+      for (const publicRoute of publicRoutes) {
+        await page.goto(BASE_URL + publicRoute, { waitUntil: 'networkidle' });
+        const routeOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+        if (routeOverflow) throw new Error(`Desktop ${publicRoute} has horizontal overflow`);
+        await checkAccessibility(page, `Desktop public route ${publicRoute}`);
+      }
+
       await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
       const title = await page.title();
@@ -533,6 +580,7 @@ async function runQA() {
       if (overflow) throw new Error('Desktop public landing has horizontal overflow');
       await checkAccessibility(page, 'Desktop public landing');
 
+      await page.goto(BASE_URL + '/contact', { waitUntil: 'networkidle' });
       const supportForm = page.getByRole('form', { name: 'Contact AccessPulse support' });
       await supportForm.getByLabel('Name').fill('Browser QA');
       await supportForm.getByLabel('Email').fill('qa@example.test');
@@ -543,15 +591,8 @@ async function runQA() {
       await supportForm.getByRole('button', { name: 'Send support request' }).click();
       await supportForm.getByRole('status').waitFor({ state: 'visible' });
 
-      // Test auth mode switching
-      await page.click('button:has-text("Get started")');
-      await page.waitForTimeout(200);
-      const nameInputCount = await page.locator('input[name="displayName"]').count();
-      if (nameInputCount !== 1) throw new Error('Sign up mode did not display displayName input');
-
-      await page.click('button:has-text("Back to sign in")');
-      await page.waitForTimeout(200);
-
+      // Test auth recovery mode switching.
+      await page.goto(BASE_URL + '/signin', { waitUntil: 'networkidle' });
       await page.click('button:has-text("Forgot password?")');
       await page.waitForTimeout(200);
       const forgotHeading = await page.textContent('h2#auth-title');
@@ -560,6 +601,10 @@ async function runQA() {
 
       await page.click('button:has-text("Back to sign in")');
       await page.waitForTimeout(200);
+
+      // Logged-out product access must return to sign in without a redirect loop.
+      await page.goto(BASE_URL + '/app', { waitUntil: 'networkidle' });
+      await page.waitForURL('**/signin?next=/app');
 
       const shot = join(ARTIFACT_DIR, 'logged-out-1440px.png');
       await page.screenshot({ path: shot, fullPage: true });
@@ -574,7 +619,66 @@ async function runQA() {
       await context.close();
     }
 
-    // 1.2 Mobile 320px Public Landing
+    // 1.2 Auth submission and support failure truthfulness.
+    {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await setupApiRoutes(page, false, false);
+
+      await page.goto(BASE_URL + '/contact', { waitUntil: 'networkidle' });
+      const supportForm = page.getByRole('form', { name: 'Contact AccessPulse support' });
+      await supportForm.getByLabel('Name').fill('Browser QA');
+      await supportForm.getByLabel('Email').fill('qa@example.test');
+      await supportForm.getByLabel('Subject').fill('Unavailable delivery test');
+      await supportForm
+        .getByLabel('Message')
+        .fill('This request must display failure and must never claim that it was delivered.');
+      await supportForm.getByRole('button', { name: 'Send support request' }).click();
+      await supportForm.getByRole('alert').waitFor({ state: 'visible' });
+      if ((await supportForm.getByRole('status').count()) !== 0)
+        throw new Error('Unavailable support delivery displayed a success state');
+
+      await page.goto(BASE_URL + '/signin', { waitUntil: 'networkidle' });
+      await page.getByLabel('Email').fill('merchant@acme.test');
+      await page.getByLabel('Password').fill('correct horse battery staple');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await page.waitForURL('**/app');
+      await page.getByRole('heading', { name: 'Acme Commerce' }).waitFor();
+      await context.close();
+
+      const signupContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const signupPage = await signupContext.newPage();
+      await setupApiRoutes(signupPage, false);
+      await signupPage.goto(BASE_URL + '/signup', { waitUntil: 'networkidle' });
+      await signupPage.getByLabel('Name').fill('Alex Merchant');
+      await signupPage.getByLabel('Email').fill('new@acme.test');
+      await signupPage.getByLabel('Password').fill('correct horse battery staple');
+      await signupPage.getByRole('button', { name: 'Create account' }).click();
+      await signupPage.waitForURL('**/app');
+      await signupPage.getByRole('heading', { name: 'Acme Commerce' }).waitFor();
+      await signupContext.close();
+
+      const errorContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const errorPage = await errorContext.newPage();
+      await setupApiRoutes(errorPage, false);
+      await errorPage.route('**/v1/auth/login', (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ detail: 'Email or password is incorrect.' }),
+        }),
+      );
+      await errorPage.goto(BASE_URL + '/signin', { waitUntil: 'networkidle' });
+      await errorPage.getByLabel('Email').fill('wrong@acme.test');
+      await errorPage.getByLabel('Password').fill('incorrect password value');
+      await errorPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await errorPage.getByRole('alert').waitFor();
+      if (!errorPage.url().includes('/signin'))
+        throw new Error('Failed sign-in navigated away from the sign-in page');
+      await errorContext.close();
+    }
+
+    // 1.3 Mobile 320px Public Landing
     {
       console.log('\n--- 1.2 Mobile Viewport (320x640) - Public Landing ---');
       const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
@@ -588,6 +692,14 @@ async function runQA() {
       await setupApiRoutes(page, false);
       await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
+      await page.getByRole('button', { name: 'Open public navigation menu' }).click();
+      await page.getByRole('link', { name: 'Product', exact: true }).click();
+      await page.waitForURL('**/product');
+      await page.goBack();
+      await page.waitForURL(BASE_URL + '/');
+      await page.goForward();
+      await page.waitForURL('**/product');
+
       const { scrollWidth, clientWidth } = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
@@ -595,8 +707,25 @@ async function runQA() {
       console.log(
         `320px Public Landing check: scrollWidth=${scrollWidth}, clientWidth=${clientWidth}`,
       );
-      if (scrollWidth > 320)
+      if (scrollWidth > 320) {
+        const overflowElements = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('*'))
+            .filter((element) => {
+              const bounds = element.getBoundingClientRect();
+              return bounds.right > window.innerWidth || element.scrollWidth > window.innerWidth;
+            })
+            .map((element) => ({
+              tag: element.tagName,
+              className: element.className,
+              width: Math.round(element.getBoundingClientRect().width),
+              right: Math.round(element.getBoundingClientRect().right),
+              scrollWidth: element.scrollWidth,
+            }))
+            .slice(0, 12),
+        );
+        console.log('Public mobile overflow elements:', JSON.stringify(overflowElements));
         throw new Error(`Mobile 320px public landing overflow: ${scrollWidth} > 320`);
+      }
       await checkAccessibility(page, 'Mobile public landing');
 
       const shot = join(ARTIFACT_DIR, 'logged-out-320px.png');
@@ -629,13 +758,23 @@ async function runQA() {
       page.on('pageerror', (err) => consoleErrors.push(err.message));
 
       await setupApiRoutes(page, true);
-      await page.goto(BASE_URL + '#overview', { waitUntil: 'networkidle' });
+      await page.goto(BASE_URL + '/app#overview', { waitUntil: 'networkidle' });
 
       // Verify dashboard loaded
       const workspaceHeading = await page.textContent('h1#dashboard-title');
       console.log(`Authenticated workspace title: "${workspaceHeading.trim()}"`);
       if (!workspaceHeading.includes('Acme Commerce')) throw new Error('Workspace title mismatch');
       await checkAccessibility(page, 'Desktop dashboard');
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Acme Commerce' }).waitFor();
+      await page.goto(BASE_URL + '/app#sites');
+      await page.goto(BASE_URL + '/app#overview');
+      await page.goBack();
+      if (new URL(page.url()).hash !== '#sites')
+        throw new Error('Authenticated browser back navigation lost the selected route');
+      await page.goForward();
+      if (new URL(page.url()).hash !== '#overview')
+        throw new Error('Authenticated browser forward navigation lost the selected route');
 
       // Verify Header Live Scan Tracker Badge
       const hasLiveScanBadge = (await page.locator('.header-live-scan-badge').count()) > 0;
@@ -682,7 +821,7 @@ async function runQA() {
       });
 
       console.log('Testing Team list, add, role, and removal flows...');
-      await page.goto(BASE_URL + '#organization', { waitUntil: 'networkidle' });
+      await page.goto(BASE_URL + '/app#organization', { waitUntil: 'networkidle' });
       await page.locator('.team-list li').first().waitFor({ state: 'visible' });
       if ((await page.locator('.team-list li').count()) !== 2)
         throw new Error('Team list did not load the scoped members');
@@ -708,7 +847,7 @@ async function runQA() {
         fullPage: true,
       });
 
-      await page.goto(BASE_URL + '#support', { waitUntil: 'networkidle' });
+      await page.goto(BASE_URL + '/app#support', { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: 'How can we help?' }).waitFor({ state: 'visible' });
       await checkAccessibility(page, 'Authenticated support page');
       await page.screenshot({
@@ -718,7 +857,7 @@ async function runQA() {
 
       // Navigate to Websites list and select website
       console.log('Testing #sites and choosing a website...');
-      await page.goto(BASE_URL + '#sites', { waitUntil: 'networkidle' });
+      await page.goto(BASE_URL + '/app#sites', { waitUntil: 'networkidle' });
       await page.click('.site-row');
       await page.waitForTimeout(300);
       const hasQuickActions = (await page.locator('.site-quick-actions').count()) > 0;
@@ -839,7 +978,7 @@ async function runQA() {
       const context = await browser.newContext({ viewport: { width: 768, height: 1024 } });
       const page = await context.newPage();
       await setupApiRoutes(page, true);
-      await page.goto(BASE_URL + '#overview', { waitUntil: 'networkidle' });
+      await page.goto(BASE_URL + '/app#overview', { waitUntil: 'networkidle' });
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth,
@@ -861,7 +1000,7 @@ async function runQA() {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       await setupApiRoutes(page, true);
-      await page.goto(BASE_URL + '#sites', { waitUntil: 'networkidle' });
+      await page.goto(BASE_URL + '/app#sites', { waitUntil: 'networkidle' });
       await page.click('.site-row');
       for (const route of [
         'site-overview',
@@ -898,7 +1037,7 @@ async function runQA() {
       await setupApiRoutes(page, true);
 
       // Select website first so all site-scoped routes have active website context
-      await page.goto(BASE_URL + '#sites', { waitUntil: 'networkidle' });
+      await page.goto(BASE_URL + '/app#sites', { waitUntil: 'networkidle' });
       await page.click('.site-row');
       await page.waitForTimeout(200);
 
