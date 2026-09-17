@@ -44,6 +44,24 @@ function bootstrap(): void {
   retentionTimer.unref();
   setTimeout(() => void retention.runOnce().catch(() => undefined), 5_000).unref();
 
+  const redisConnectionOptions = {
+    host: redisUrl.hostname,
+    port: Number(redisUrl.port || 6379),
+    username: redisUrl.username || undefined,
+    password: redisUrl.password || undefined,
+    tls: redisUrl.protocol === 'rediss:' ? {} : undefined,
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+    keepAlive: 30_000,
+    connectTimeout: 10_000,
+    family: 4,
+    retryStrategy: (times: number) => Math.min(times * 200, 5_000),
+    reconnectOnError: (err: Error) => {
+      const targetErrors = ['READONLY', 'ECONNRESET', 'ETIMEDOUT', 'Connection is closed'];
+      return targetErrors.some((target) => err.message.includes(target));
+    },
+  };
+
   const worker = new Worker(
     SCAN_QUEUE_NAME,
     async (job) => {
@@ -54,25 +72,31 @@ function bootstrap(): void {
       concurrency: environment.WORKER_CONCURRENCY,
       lockDuration: SCAN_QUEUE_POLICY.workerLockDurationMs,
       maxStalledCount: SCAN_QUEUE_POLICY.workerMaxStalledCount,
-      connection: {
-        host: redisUrl.hostname,
-        port: Number(redisUrl.port || 6379),
-        username: redisUrl.username || undefined,
-        password: redisUrl.password || undefined,
-        tls: redisUrl.protocol === 'rediss:' ? {} : undefined,
-      },
+      connection: redisConnectionOptions,
     },
   );
 
   const markReady = async (): Promise<void> => {
+    if (shuttingDown) return;
+    if (!worker.isRunning() || worker.isPaused()) return;
     await writeFile(environment.WORKER_READINESS_FILE, new Date().toISOString(), {
       encoding: 'utf8',
       mode: 0o600,
     });
   };
   worker.once('ready', () => void markReady().catch(() => undefined));
-  worker.on('error', () => {
-    console.error(JSON.stringify({ event: 'worker_error', failureCategory: 'QUEUE_CONNECTION' }));
+  worker.on('error', (error: unknown) => {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    const errorMessage = rawMessage.replace(/:\/\/[^@]+@/, '://[REDACTED]@').slice(0, 300);
+    console.error(
+      JSON.stringify({
+        event: 'worker_error',
+        failureCategory: 'QUEUE_CONNECTION',
+        errorName,
+        errorMessage,
+      }),
+    );
   });
   const readinessTimer = setInterval(() => void markReady().catch(() => undefined), 10_000);
   readinessTimer.unref();
@@ -84,9 +108,25 @@ function bootstrap(): void {
     clearInterval(retentionTimer);
     clearInterval(readinessTimer);
     await rm(environment.WORKER_READINESS_FILE, { force: true }).catch(() => undefined);
+
+    await worker.pause(true).catch(() => undefined);
+
+    const gracefulBudgetMs = Math.max(
+      2000,
+      Math.floor(environment.WORKER_SHUTDOWN_TIMEOUT_MS * 0.7),
+    );
     const graceful = (async () => {
-      await worker.close();
-      await database.$disconnect();
+      const closePromise = worker.close(false);
+      const closeTimeout = new Promise<void>((resolve) => {
+        setTimeout(resolve, gracefulBudgetMs).unref();
+      });
+      await Promise.race([
+        closePromise,
+        closeTimeout.then(async () => {
+          await worker.close(true).catch(() => undefined);
+        }),
+      ]);
+      await database.$disconnect().catch(() => undefined);
     })();
     const timeout = new Promise<never>((_, reject) => {
       setTimeout(
@@ -97,11 +137,12 @@ function bootstrap(): void {
     try {
       await Promise.race([graceful, timeout]);
       console.info(JSON.stringify({ event: 'worker_stopped' }));
+      process.exit(0);
     } catch {
       console.error(
         JSON.stringify({ event: 'worker_shutdown_failed', failureCategory: 'SHUTDOWN_TIMEOUT' }),
       );
-      process.exitCode = 1;
+      process.exit(1);
     }
   };
 

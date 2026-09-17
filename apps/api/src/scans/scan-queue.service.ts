@@ -19,8 +19,19 @@ export class ScanQueueService implements OnModuleDestroy {
         username: redisUrl.username || undefined,
         password: redisUrl.password || undefined,
         tls: redisUrl.protocol === 'rediss:' ? {} : undefined,
+        maxRetriesPerRequest: null,
+        enableReadyCheck: false,
+        keepAlive: 30_000,
+        connectTimeout: 10_000,
+        family: 4,
+        retryStrategy: (times: number) => Math.min(times * 200, 5_000),
+        reconnectOnError: (err: Error) => {
+          const targetErrors = ['READONLY', 'ECONNRESET', 'ETIMEDOUT', 'Connection is closed'];
+          return targetErrors.some((target) => err.message.includes(target));
+        },
       },
     });
+    this.queue.on('error', () => undefined);
   }
 
   async enqueue(payload: ScanJob): Promise<void> {
