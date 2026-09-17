@@ -996,7 +996,7 @@ li {
 .auth-visual-stage .auth-card {
   padding: 1.65rem 1.8rem;
 }
-.auth-visual-stage .auth-card h2 {
+.auth-visual-stage .auth-card h1 {
   font-size: clamp(1.8rem, 2.5vw, 2.2rem);
   margin-bottom: 0.8rem;
 }
@@ -1019,7 +1019,7 @@ li {
   width: calc(100% - 3rem);
 }
 .auth-card h1,
-.auth-card h2 {
+.auth-card h1 {
   font-size: clamp(1.8rem, 3vw, 2.5rem);
 }
 .auth-card form + .text-button,
@@ -2329,9 +2329,8 @@ li {
 }
 
 .marketing-workflow-step-content > div {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
+  display: grid;
+  gap: 0.4rem;
 }
 
 .marketing-workflow-step-content .app-icon {
@@ -3603,6 +3602,18 @@ dd {
 .marketing-workflow {
   background: radial-gradient(circle at 20% 0%, rgb(45 110 83 / 45%), transparent 32%), #102a21;
   color: #fff;
+}
+.marketing-workflow .marketing-section-heading h2,
+.marketing-workflow .marketing-workflow-step-content h3 {
+  color: #fff;
+}
+.marketing-workflow .marketing-section-heading > p:last-child,
+.marketing-workflow .marketing-workflow-step-content p,
+.marketing-workflow .marketing-workflow-note {
+  color: #c5d8cf;
+}
+.marketing-workflow .eyebrow {
+  color: #91c8ad;
 }
 .marketing-section-heading-light > p:last-child {
   color: #bad0c5;

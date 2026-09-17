@@ -636,12 +636,45 @@ async function runQA() {
       ];
       for (const publicRoute of publicRoutes) {
         await page.goto(BASE_URL + publicRoute, { waitUntil: 'networkidle' });
+        await page.reload({ waitUntil: 'networkidle' });
+        if ((await page.locator('main h1').count()) !== 1)
+          throw new Error(`Desktop ${publicRoute} does not expose one primary heading`);
         const routeOverflow = await page.evaluate(
           () => document.documentElement.scrollWidth > window.innerWidth,
         );
         if (routeOverflow) throw new Error(`Desktop ${publicRoute} has horizontal overflow`);
         await checkAccessibility(page, `Desktop public route ${publicRoute}`);
       }
+
+      await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+      await page
+        .getByRole('navigation', { name: 'Public navigation' })
+        .getByRole('link', { name: 'Workflow', exact: true })
+        .click();
+      await page.waitForURL('**/workflow');
+      await page.goBack();
+      await page.waitForURL(BASE_URL + '/');
+      await page.goForward();
+      await page.waitForURL('**/workflow');
+      await page.screenshot({
+        path: join(ARTIFACT_DIR, 'workflow-1440px.png'),
+        fullPage: true,
+      });
+      await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+      await page
+        .getByRole('navigation', { name: 'Platform navigation' })
+        .getByRole('link', { name: 'Client reports', exact: true })
+        .click();
+      await page.waitForURL('**/reports');
+      await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+      await page
+        .getByRole('link', { name: /Get started/u })
+        .first()
+        .click();
+      await page.waitForURL('**/signup');
+      await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+      await page.getByRole('link', { name: 'Sign in', exact: true }).first().click();
+      await page.waitForURL('**/signin');
 
       await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
@@ -670,7 +703,7 @@ async function runQA() {
       await page.goto(BASE_URL + '/signin', { waitUntil: 'networkidle' });
       await page.click('button:has-text("Forgot password?")');
       await page.waitForTimeout(200);
-      const forgotHeading = await page.textContent('h2#auth-title');
+      const forgotHeading = await page.textContent('h1#auth-title');
       if (!forgotHeading.includes('Forgot password'))
         throw new Error('Forgot password heading mismatch');
 
@@ -692,6 +725,50 @@ async function runQA() {
         throw new Error(`Console errors on desktop: ${unexpectedErrors}`);
       console.log('✅ Zero unexpected console errors on Desktop public view');
       await context.close();
+    }
+
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+      { width: 320, height: 640 },
+    ]) {
+      const context = await browser.newContext({ viewport });
+      const page = await context.newPage();
+      await setupApiRoutes(page, false);
+      for (const publicRoute of [
+        '/',
+        '/product',
+        '/workflow',
+        '/reports',
+        '/security',
+        '/contact',
+        '/signin',
+        '/signup',
+      ]) {
+        await page.goto(BASE_URL + publicRoute, { waitUntil: 'networkidle' });
+        const dimensions = await page.evaluate(() => ({
+          clientWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          headingVisible: Boolean(document.querySelector('main h1')?.getClientRects().length),
+        }));
+        if (dimensions.scrollWidth > dimensions.clientWidth)
+          throw new Error(
+            `${viewport.width}px public ${publicRoute} overflows to ${dimensions.scrollWidth}px`,
+          );
+        if (!dimensions.headingVisible)
+          throw new Error(`${viewport.width}px public ${publicRoute} clips its primary heading`);
+      }
+      if (viewport.width === 320) {
+        await page.goto(BASE_URL + '/workflow', { waitUntil: 'networkidle' });
+        await checkAccessibility(page, '320px workflow page');
+        await page.screenshot({
+          path: join(ARTIFACT_DIR, 'workflow-320px.png'),
+          fullPage: true,
+        });
+      }
+      await context.close();
+      console.log(`✅ Public routes reflow at ${viewport.width}px`);
     }
 
     // 1.2 Auth submission and support failure truthfulness.
@@ -747,7 +824,7 @@ async function runQA() {
       await errorPage.getByLabel('Email').fill('wrong@acme.test');
       await errorPage.getByLabel('Password').fill('incorrect password value');
       await errorPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await errorPage.getByRole('alert').waitFor();
+      await errorPage.locator('.form-error').waitFor();
       if (!errorPage.url().includes('/signin'))
         throw new Error('Failed sign-in navigated away from the sign-in page');
       await errorContext.close();
@@ -1135,6 +1212,40 @@ async function runQA() {
         fullPage: true,
       });
       await context.close();
+    }
+
+    {
+      const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+      const page = await context.newPage();
+      await setupApiRoutes(page, true);
+      await page.goto(BASE_URL + '/app#sites', { waitUntil: 'networkidle' });
+      await page.click('.site-row');
+      for (const route of [
+        'overview',
+        'sites',
+        'site-overview',
+        'scans',
+        'issues',
+        'manual-review',
+        'evidence',
+        'organization',
+        'billing',
+        'profile',
+        'email-password',
+        'security',
+        'sessions',
+        'support',
+      ]) {
+        await page.evaluate((next) => {
+          window.location.hash = '#' + next;
+        }, route);
+        await page.waitForTimeout(100);
+        const width = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (width > 1024) throw new Error(`1024px #${route} overflows to ${width}px`);
+      }
+      await checkAccountMenuKeyboard(page);
+      await context.close();
+      console.log('✅ 1024px authenticated routes have no horizontal overflow');
     }
 
     // 2.3 Mobile Viewport (320x640) - Authenticated (Crucial Constraint!)

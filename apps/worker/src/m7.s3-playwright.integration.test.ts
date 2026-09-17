@@ -57,7 +57,10 @@ describe.skipIf(!enabled)(
     });
 
     beforeAll(async () => {
-      database = createDatabaseClient(process.env.DATABASE_URL!);
+      const databaseUrl =
+        process.env.DATABASE_URL ??
+        'postgresql://accesspulse:accesspulse_local_only@localhost:5432/accesspulse?schema=public';
+      database = createDatabaseClient(databaseUrl);
       server = createServer((_request, response) => {
         response
           .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })

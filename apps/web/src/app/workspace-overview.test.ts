@@ -11,7 +11,7 @@ const empty = {
 describe('workspace next actions', () => {
   it('does not mistake an unscanned workspace for an accessible website', () => {
     const html = renderToStaticMarkup(createElement(WorkspaceOverview, { data: empty }));
-    expect(html).toContain('Add a website');
+    expect(html).toContain('Add your first website');
     expect(html).not.toContain('No open problems');
   });
   it('turns recorded risks into useful next actions', () => {

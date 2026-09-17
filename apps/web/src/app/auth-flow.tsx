@@ -131,7 +131,7 @@ export function AuthFlow({ initialMode = 'signin', onSuccess }: AuthFlowProps) {
             ? 'Account recovery'
             : 'Welcome back'}
       </p>
-      <h2 id="auth-title">
+      <h1 id="auth-title">
         {mode === 'signup'
           ? 'Start with AccessPulse'
           : mode === 'forgot'
@@ -139,7 +139,7 @@ export function AuthFlow({ initialMode = 'signin', onSuccess }: AuthFlowProps) {
             : mode === 'reset'
               ? 'Choose a new password'
               : 'Sign in to your workspace'}
-      </h2>
+      </h1>
 
       {accountMessage ? (
         <p className="notice" role="status">
