@@ -105,6 +105,17 @@ export default function ReportsPage() {
         </div>
       </section>
 
+      <section className="marketing-section" aria-labelledby="fix-recommendations-title">
+        <div className="marketing-section-heading">
+          <h2 id="fix-recommendations-title">How to fix</h2>
+        </div>
+        <p>
+          Clear, actionable steps for each issue help developers implement fixes quickly and
+          correctly. Every recommendation includes plain-language explanations and technical details
+          when needed.
+        </p>
+      </section>
+
       <section className="marketing-section trust-section" aria-labelledby="reports-benefits-title">
         <div className="marketing-section-heading">
           <p className="eyebrow">Built for professional teams</p>

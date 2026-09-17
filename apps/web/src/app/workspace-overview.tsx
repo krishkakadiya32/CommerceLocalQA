@@ -5,6 +5,52 @@ interface OverviewData {
 }
 
 export function WorkspaceOverview({ data }: { data: OverviewData }) {
+  // Show onboarding checklist when there are no active sites
+  if (data.sites.active === 0) {
+    return (
+      <section className="workspace-overview" aria-label="Onboarding checklist">
+        <h2>Welcome to AccessPulse</h2>
+        <ol className="onboarding-steps">
+          <li>
+            <h3>Add your first website</h3>
+            <p>
+              Enter your website's URL and give it a name in your workspace. We'll guide you through
+              verifying ownership so we can safely scan your public pages.
+            </p>
+          </li>
+          <li>
+            <h3>Verify domain ownership</h3>
+            <p>
+              Add a unique, time-limited meta tag to your website's HTML head. This proves you own
+              the domain and authorizes AccessPulse to scan your site. The tag is automatically
+              checked and expires after 60 minutes for security.
+            </p>
+          </li>
+          <li>
+            <h3>Run your first scan</h3>
+            <p>
+              Our bounded scanner crawls your same-origin public pages, runs accessibility tests,
+              and captures screenshot evidence—never submitting forms or using credentials. Schedule
+              regular rescans to track progress over time.
+            </p>
+          </li>
+        </ol>
+
+        <div className="onboarding-actions">
+          <button
+            className="primary-button"
+            onClick={() => {
+              // This would need to be connected to the navigation context
+              // For now, we'll rely on the user knowing to navigate to Sites
+            }}
+          >
+            Add your first website
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   const priorities = [
     ...(data.sites.unverified
       ? [

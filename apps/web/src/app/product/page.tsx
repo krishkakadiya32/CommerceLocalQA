@@ -6,157 +6,286 @@ import { PublicPageLayout } from '../public-shell';
 export const metadata: Metadata = {
   title: 'Product Tour | AccessPulse',
   description:
-    'Explore AccessPulse features: clear plain-language findings, reproducible screenshot evidence, issue lifecycle tracking, and human review workflows.',
+    'Explore AccessPulse features: website management, ownership verification, automated scanning, issue tracking, and human review workflows.',
 };
 
 export default function ProductPage() {
   return (
     <PublicPageLayout>
+      {/* Hero Section */}
       <section className="public-hero" aria-labelledby="product-hero-title">
-        <p className="eyebrow">
-          <span aria-hidden="true" /> Accessibility monitoring without the noise
-        </p>
-        <h1 id="product-hero-title">
-          From noisy test output to <em>work teams can actually finish.</em>
-        </h1>
-        <p className="public-hero-lede">
-          AccessPulse separates the decision from the implementation detail. Stakeholders see what
-          matters, developers get the exact code and screenshot evidence, and teams keep one shared
-          record of what changed.
-        </p>
-        <div className="public-hero-actions">
-          <Link className="primary-button button-link" href="/signup">
-            Create free workspace <span aria-hidden="true">→</span>
-          </Link>
-          <Link className="secondary-button button-link" href="/workflow">
-            Explore 4-step workflow
-          </Link>
+        <div className="public-hero-content">
+          <p className="eyebrow">
+            <span aria-hidden="true" /> Accessibility monitoring without the noise
+          </p>
+          <h1 id="product-hero-title">
+            From noisy test output to <em>work teams can actually finish.</em>
+          </h1>
+          <p className="public-hero-lede">
+            AccessPulse separates the decision from the implementation detail. Stakeholders see what
+            matters, developers get the exact code and screenshot evidence, and teams keep one
+            shared record of what changed.
+          </p>
+          <div className="public-hero-actions">
+            <Link className="primary-button button-link" href="/signup">
+              Create free workspace <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="secondary-button button-link" href="/workflow">
+              Explore 4-step workflow
+            </Link>
+          </div>
         </div>
       </section>
 
+      {/* Product Overview */}
       <section
         className="marketing-section marketing-product"
-        id="features"
-        aria-labelledby="features-title"
+        id="overview"
+        aria-labelledby="overview-title"
       >
         <div className="marketing-section-heading">
-          <p className="eyebrow">A calmer way to remediate</p>
-          <h2 id="features-title">Purpose-built features for digital accessibility</h2>
+          <p className="eyebrow">Purpose-built for accessibility teams</p>
+          <h2 id="overview-title">A complete accessibility monitoring platform</h2>
           <p>
-            Traditional accessibility scanners dump hundreds of confusing WCAG tags. AccessPulse
-            organizes findings into understandable priorities backed by reproducible evidence.
+            AccessPulse is a multi-tenant SaaS that helps teams continuously monitor websites for
+            accessibility issues, prioritize fixes, track progress, and demonstrate improvement over
+            time—all while making clear that automated testing requires human expertise for complete
+            assessment.
+          </p>
+        </div>
+      </section>
+
+      {/* Core Features */}
+      <section className="marketing-section" id="features" aria-labelledby="features-title">
+        <div className="marketing-section-heading">
+          <p className="eyebrow">How AccessPulse works</p>
+          <h2 id="features-title">Core product capabilities</h2>
+          <p>
+            Built for teams that need to move beyond automated reports to actual accessibility
+            improvement.
           </p>
         </div>
 
         <div className="marketing-feature-grid">
+          {/* Website Management */}
           <article className="marketing-feature marketing-feature-primary">
             <span className="marketing-feature-icon">
-              <AppIcon name="issues" />
+              <AppIcon name="sites" />
             </span>
-            <p className="eyebrow">Clear findings</p>
-            <h3>Understand the problem before opening developer tools.</h3>
+            <p className="eyebrow">Website management</p>
+            <h3>Add, verify, and monitor your websites in one workspace</h3>
             <p>
-              Every issue leads with a plain-language title, severity, affected page, impact, and
-              practical fix instructions.
+              Manage multiple websites from a single dashboard. Each site gets its own verification
+              state, scan history, and issue tracking—all isolated to your organization.
             </p>
-            <div className="marketing-issue-demo" aria-label="Example accessibility finding">
-              <span className="status status-regressed">Regressed</span>
-              <strong>An image needs a text alternative</strong>
-              <small>/products/summer-collection</small>
-              <p>
-                <b>How to fix:</b> Add concise alternative text that communicates the image’s
-                purpose.
-              </p>
-              <span>
-                Technical details <span aria-hidden="true">⌄</span>
-              </span>
-            </div>
           </article>
 
+          {/* Ownership Verification */}
+          <article className="marketing-feature">
+            <span className="marketing-feature-icon">
+              <AppIcon name="shield" />
+            </span>
+            <p className="eyebrow">Verified ownership</p>
+            <h3>Prove you own each website before we scan</h3>
+            <p>
+              We use a secure meta-tag verification process that ensures you authorize every scan.
+              No unauthorized access, no security risks—just proven ownership and safe scanning.
+            </p>
+          </article>
+
+          {/* Automated Scanning */}
           <article className="marketing-feature">
             <span className="marketing-feature-icon">
               <AppIcon name="scans" />
             </span>
-            <p className="eyebrow">Reliable lifecycle</p>
-            <h3>Know what opened, what was fixed, and what came back.</h3>
+            <p className="eyebrow">Automated scanning</p>
+            <h3>Bounded, safe crawls with axe-core</h3>
             <p>
-              Comparable rescans track open, fixed, regressed, and ignored work without turning
-              partial coverage into false confidence.
+              Our scanner respects same-origin rules, SSRF protection, and configurable budgets. We
+              capture one screenshot per page and run axe-core to detect automatically findable
+              issues—never submitting forms or using customer credentials.
             </p>
-            <div className="lifecycle-demo" aria-label="Issue lifecycle example">
-              <span>
-                <i /> Open
-              </span>
-              <span>
-                <i /> Fixed
-              </span>
-              <span>
-                <i /> Regressed
-              </span>
-            </div>
           </article>
 
+          {/* Issue Prioritization */}
           <article className="marketing-feature">
             <span className="marketing-feature-icon">
-              <AppIcon name="review" />
+              <AppIcon name="issues" />
             </span>
-            <p className="eyebrow">Human judgment</p>
-            <h3>Keep the checks automation cannot answer in the same workflow.</h3>
+            <p className="eyebrow">Prioritized issues</p>
+            <h3>Focus on what matters most</h3>
             <p>
-              Document keyboard, screen-reader, content, and task-flow review alongside automated
-              findings—without pretending they are interchangeable.
+              Issues are automatically ranked by impact (critical to minor) and frequency so your
+              team fixes the barriers that affect the most users first. No more noise—clear
+              prioritization for efficient remediation.
             </p>
-            <div className="review-demo" aria-hidden="true">
-              <span className="review-demo-check">✓</span>
-              <span>
-                <strong>Keyboard navigation</strong>
-                <small>Reviewed by a team member</small>
-              </span>
-            </div>
+          </article>
+
+          {/* Evidence */}
+          <article className="marketing-feature">
+            <span className="marketing-feature-icon">
+              <AppIcon name="evidence" />
+            </span>
+            <p className="eyebrow">Reproducible evidence</p>
+            <h3>Screenshots and DOM snippets for every issue</h3>
+            <p>
+              Developers get exactly what they need to reproduce and fix issues: fixed-viewport
+              screenshots, HTML snippets, and clear summaries. No guesswork, no back-and-forth.
+            </p>
+          </article>
+
+          {/* Remediation Guidance */}
+          <article className="marketing-feature">
+            <span className="marketing-feature-icon">
+              <AppIcon name="check" />
+            </span>
+            <p className="eyebrow">Fix guidance</p>
+            <h3>Clear instructions for every issue</h3>
+            <p>
+              Each issue includes plain-language explanations, step-by-step fix instructions, and
+              technical details when needed. Teams know exactly what to do without opening a
+              separate ticket for clarification.
+            </p>
           </article>
         </div>
       </section>
 
-      <section className="marketing-section trust-section" aria-labelledby="spec-title">
+      {/* Issue Lifecycle */}
+      <section className="marketing-section" id="lifecycle" aria-labelledby="lifecycle-title">
         <div className="marketing-section-heading">
-          <p className="eyebrow">Engineered for production</p>
-          <h2 id="spec-title">Security controls underneath</h2>
+          <p className="eyebrow">Track progress over time</p>
+          <h2 id="lifecycle-title">Issue lifecycle tracking</h2>
+          <p>
+            Know what's new, what's fixed, what came back, and what's been intentionally set aside.
+          </p>
         </div>
+
+        <div className="lifecycle-demo" aria-label="Issue lifecycle example">
+          <div className="lifecycle-stage">
+            <span className="status status-open">Open</span>
+            <span>First detected in scan</span>
+          </div>
+          <div className="lifecycle-stage">
+            <span className="status status-fixed">Fixed</span>
+            <span>Issue resolved in rescan</span>
+          </div>
+          <div className="lifecycle-stage">
+            <span className="status status-regressed">Regressed</span>
+            <span>Issue reappeared in later scan</span>
+          </div>
+          <div className="lifecycle-stage">
+            <span className="status status-ignored">Ignored</span>
+            <span>Intentionally removed from workflow</span>
+          </div>
+        </div>
+
+        <p className="lifecycle-note">
+          Only comparable scans (same scope, same tool versions) can produce fixed or regressed
+          transitions—preventing false confidence from partial or incompatible scans.
+        </p>
+      </section>
+
+      {/* Human Review & Reports */}
+      <section
+        className="marketing-section"
+        id="human-review-reports"
+        aria-labelledby="human-review-title"
+      >
+        <div className="marketing-section-heading">
+          <p className="eyebrow">Beyond automation</p>
+          <h2 id="human-review-title">Human review and reporting</h2>
+          <p>
+            Automation finds issues; humans judge usability. AccessPulse makes both workflows clear
+            and connected.
+          </p>
+        </div>
+
+        <div className="marketing-feature-grid">
+          {/* Human Review */}
+          <article className="marketing-feature marketing-feature-primary">
+            <span className="marketing-feature-icon">
+              <AppIcon name="review" />
+            </span>
+            <p className="eyebrow">Human review</p>
+            <h3>Checks automation cannot perform</h3>
+            <p>
+              Document manual checks for keyboard navigation, screen-reader usability, focus order,
+              and task completion—all in the same workflow as automated findings.
+            </p>
+          </article>
+
+          {/* Reports */}
+          <article className="marketing-feature">
+            <span className="marketing-feature-icon">
+              <AppIcon name="billing" />
+            </span>
+            <p className="eyebrow">Client-ready reports</p>
+            <h3>Generate professional progress reports</h3>
+            <p>
+              Create executive summaries that show issue trends, fix rates, and next steps. Perfect
+              for stakeholders who need to understand progress without technical details.
+            </p>
+          </article>
+
+          {/* Team Workflows */}
+          <article className="marketing-feature">
+            <span className="marketing-feature-icon">
+              <AppIcon name="team" />
+            </span>
+            <p className="eyebrow">Team collaboration</p>
+            <h3>Work together with role-based access</h3>
+            <p>
+              Invite team members, assign roles (owner/admin/member), and maintain clear audit
+              trails. Every workspace is isolated for security and privacy.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      {/* Trust & Security */}
+      <section className="marketing-section trust-section" aria-labelledby="security-title">
+        <div className="marketing-section-heading">
+          <p className="eyebrow">Engineered for trust</p>
+          <h2 id="security-title">Security and privacy by design</h2>
+        </div>
+
         <div className="trust-grid">
           <article>
             <AppIcon name="shield" />
-            <h3>Same-origin scanner</h3>
+            <h3>Safe scanning</h3>
             <p>
-              Bounded crawling respects crawl limits and prevents unauthorized perimeter egress.
+              SSRF protection, same-origin rules, DNS validation, and bounded crawling prevent
+              unauthorized access and keep scans within safe limits.
             </p>
           </article>
           <article>
             <AppIcon name="evidence" />
-            <h3>Time-bound storage</h3>
+            <h3>Private evidence</h3>
             <p>
-              Evidence screenshots are securely stored in private bucket storage with scoped access
-              tokens.
+              Screenshots and evidence are stored in private storage with time-limited access
+              URLs—no public exposure of your users' data.
             </p>
           </article>
           <article>
             <AppIcon name="team" />
-            <h3>Multi-tenant isolation</h3>
+            <h3>Tenant isolation</h3>
             <p>
-              Organization membership checks and organization-scoped queries protect every workspace
-              boundary.
+              Organization-scoped queries and membership checks ensure data never leaks between
+              workspaces. Each customer gets a completely isolated environment.
             </p>
           </article>
           <article>
             <AppIcon name="review" />
-            <h3>Deterministic rescans</h3>
+            <h3>Clear limitations</h3>
             <p>
-              Normalized fingerprinted issues allow teams to track regression trends over time with
-              zero guessing.
+              We never claim automated testing finds every issue or provides compliance
+              certification. Clear disclaimers ensure proper expectations.
             </p>
           </article>
         </div>
       </section>
 
+      {/* Final CTA */}
       <section className="marketing-final-cta" aria-labelledby="tour-cta-title">
         <div>
           <p className="eyebrow">Ready to upgrade your workflow?</p>
