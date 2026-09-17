@@ -3,6 +3,7 @@ import {
   ARTIFACT_POLICY,
   STORAGE_FAILURE_CODES,
   createOpaqueObjectKey,
+  normalizeObjectKey,
   sha256Hex,
   validatePngScreenshot,
   type ArtifactStorage,
@@ -41,7 +42,7 @@ export class ArtifactWriter {
       throw new Error(STORAGE_FAILURE_CODES.invalidType);
     }
     const checksumSha256 = sha256Hex(input.body);
-    const objectKey = createOpaqueObjectKey();
+    const objectKey = normalizeObjectKey(createOpaqueObjectKey());
     const metadata = await this.database.$transaction(
       async (transaction) => {
         // Serialize quota/count decisions for this tenant so concurrent scan workers

@@ -5,6 +5,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -40,6 +41,10 @@ export interface ArtifactStorage {
   deleteObject(objectKey: string): Promise<void>;
   signedGetUrl(objectKey: string, expiresInSeconds: number): Promise<string>;
   readObject?(objectKey: string, maximumBytes: number): Promise<Uint8Array>;
+  objectExists?(objectKey: string): Promise<boolean>;
+  headObject?(
+    objectKey: string,
+  ): Promise<{ exists: boolean; contentLength?: number | undefined; contentType?: string | undefined }>;
   healthCheck?(): Promise<void>;
 }
 
@@ -73,10 +78,11 @@ export class S3ArtifactStorage implements ArtifactStorage {
     contentType: 'image/png';
     checksumSha256: string;
   }): Promise<void> {
+    const key = normalizeObjectKey(input.objectKey);
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.configuration.bucket,
-        Key: input.objectKey,
+        Key: key,
         Body: input.body,
         ContentType: input.contentType,
         ChecksumSHA256: Buffer.from(input.checksumSha256, 'hex').toString('base64'),
@@ -86,15 +92,17 @@ export class S3ArtifactStorage implements ArtifactStorage {
   }
 
   async deleteObject(objectKey: string): Promise<void> {
+    const key = normalizeObjectKey(objectKey);
     await this.client.send(
-      new DeleteObjectCommand({ Bucket: this.configuration.bucket, Key: objectKey }),
+      new DeleteObjectCommand({ Bucket: this.configuration.bucket, Key: key }),
     );
   }
 
   signedGetUrl(objectKey: string, expiresInSeconds: number): Promise<string> {
+    const key = normalizeObjectKey(objectKey);
     return getSignedUrl(
       this.client,
-      new GetObjectCommand({ Bucket: this.configuration.bucket, Key: objectKey }),
+      new GetObjectCommand({ Bucket: this.configuration.bucket, Key: key }),
       { expiresIn: expiresInSeconds },
     );
   }
@@ -103,13 +111,50 @@ export class S3ArtifactStorage implements ArtifactStorage {
     await this.client.send(new HeadBucketCommand({ Bucket: this.configuration.bucket }));
   }
 
+  async objectExists(objectKey: string): Promise<boolean> {
+    const key = normalizeObjectKey(objectKey);
+    try {
+      await this.client.send(
+        new HeadObjectCommand({ Bucket: this.configuration.bucket, Key: key }),
+      );
+      return true;
+    } catch (error: unknown) {
+      if (isNotFoundS3Error(error)) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  async headObject(
+    objectKey: string,
+  ): Promise<{ exists: boolean; contentLength?: number | undefined; contentType?: string | undefined }> {
+    const key = normalizeObjectKey(objectKey);
+    try {
+      const response = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.configuration.bucket, Key: key }),
+      );
+      return {
+        exists: true,
+        contentLength: response.ContentLength,
+        contentType: response.ContentType,
+      };
+    } catch (error: unknown) {
+      if (isNotFoundS3Error(error)) {
+        return { exists: false };
+      }
+      throw error;
+    }
+  }
+
   async readObject(objectKey: string, maximumBytes: number): Promise<Uint8Array> {
+    const key = normalizeObjectKey(objectKey);
     const maximum = Math.min(maximumBytes, ARTIFACT_POLICY.maximumScreenshotBytes);
     const controller = new AbortController();
     let stream: Readable | undefined;
     try {
       const response = await this.client.send(
-        new GetObjectCommand({ Bucket: this.configuration.bucket, Key: objectKey }),
+        new GetObjectCommand({ Bucket: this.configuration.bucket, Key: key }),
         { abortSignal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) },
       );
       if (!(response.Body instanceof Readable)) throw new Error(STORAGE_FAILURE_CODES.unavailable);
@@ -133,6 +178,26 @@ export class S3ArtifactStorage implements ArtifactStorage {
       controller.abort();
     }
   }
+}
+
+export function normalizeObjectKey(objectKey: string): string {
+  return objectKey.trim().replace(/^\/+/, '');
+}
+
+export function isNotFoundS3Error(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as Record<string, unknown>;
+  if (err.name === 'NotFound' || err.name === 'NoSuchKey') return true;
+  const meta = err.$metadata as Record<string, unknown> | undefined;
+  if (meta?.httpStatusCode === 404) return true;
+  if (err.statusCode === 404 || err.status === 404) return true;
+  if (typeof err.message === 'string') {
+    const msg = err.message.toLowerCase();
+    if (msg.includes('nosuchkey') || msg.includes('not found') || msg.includes('does not exist')) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function createOpaqueObjectKey(): string {

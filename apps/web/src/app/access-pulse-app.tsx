@@ -1437,7 +1437,12 @@ export function AccessPulseApp() {
       opened.location.replace(accessUrl);
     } catch (caught) {
       opened.close();
-      setError(caught instanceof Error ? caught.message : 'Screenshot evidence is unavailable.');
+      const rawMessage = caught instanceof Error ? caught.message : 'Screenshot evidence is unavailable.';
+      setError(
+        rawMessage.toLowerCase().includes('not found') || rawMessage.includes('ARTIFACT_NOT_FOUND')
+          ? 'Screenshot evidence is no longer available in storage. Text findings remain available.'
+          : rawMessage,
+      );
     }
   }
 

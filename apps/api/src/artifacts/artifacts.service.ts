@@ -2,6 +2,7 @@ import { ARTIFACT_AUDIT_ACTIONS } from '@accesspulse/shared';
 import {
   ARTIFACT_POLICY,
   STORAGE_FAILURE_CODES,
+  isNotFoundS3Error,
   sha256Hex,
   validatePngScreenshot,
   type ArtifactStorage,
@@ -42,7 +43,7 @@ export class ArtifactsService {
         deletedAt: null,
         retentionUntil: { gt: new Date() },
       },
-      select: { objectKey: true, byteSize: true, checksumSha256: true, contentType: true },
+      select: { id: true, objectKey: true, byteSize: true, checksumSha256: true, contentType: true },
     });
     if (!artifact) throw this.notFound();
     try {
@@ -56,7 +57,11 @@ export class ArtifactsService {
       if (body.byteLength !== artifact.byteSize || sha256Hex(body) !== artifact.checksumSha256)
         throw new Error('ARTIFACT_INTEGRITY_MISMATCH');
       return { dataUrl: `data:image/png;base64,${Buffer.from(body).toString('base64')}` };
-    } catch {
+    } catch (error: unknown) {
+      if (isNotFoundS3Error(error)) {
+        await this.markArtifactMissing(artifact.id);
+        throw this.notFound('The screenshot evidence is not available in storage.');
+      }
       throw new AppException(503, {
         code: STORAGE_FAILURE_CODES.unavailable,
         title: 'Evidence export unavailable',
@@ -77,6 +82,24 @@ export class ArtifactsService {
       select: { ...safeArtifactSelection, objectKey: true },
     });
     if (!artifact) throw this.notFound();
+
+    if (this.storage.objectExists) {
+      try {
+        const exists = await this.storage.objectExists(artifact.objectKey);
+        if (!exists) {
+          await this.markArtifactMissing(artifact.id);
+          throw this.notFound('The screenshot evidence is not available in storage.');
+        }
+      } catch (error: unknown) {
+        if (error instanceof AppException) throw error;
+        throw new AppException(503, {
+          code: STORAGE_FAILURE_CODES.unavailable,
+          title: 'Evidence storage unavailable',
+          detail: 'Screenshot evidence is temporarily unavailable. Text evidence remains available.',
+        });
+      }
+    }
+
     try {
       const accessUrl = await this.storage.signedGetUrl(
         artifact.objectKey,
@@ -150,11 +173,24 @@ export class ArtifactsService {
     ]);
   }
 
-  private notFound(): AppException {
+  private async markArtifactMissing(artifactId: string): Promise<void> {
+    await this.database.client.evidenceArtifact
+      .update({
+        where: { id: artifactId },
+        data: {
+          status: 'delete_failed',
+          failureCode: STORAGE_FAILURE_CODES.notFound,
+          deletedAt: new Date(),
+        },
+      })
+      .catch(() => undefined);
+  }
+
+  private notFound(detail = 'The evidence artifact could not be found.'): AppException {
     return new AppException(404, {
       code: 'RESOURCE_NOT_FOUND',
       title: 'Evidence not found',
-      detail: 'The evidence artifact could not be found.',
+      detail,
     });
   }
 }

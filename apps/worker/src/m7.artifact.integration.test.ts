@@ -42,6 +42,9 @@ class MemoryStorage implements ArtifactStorage {
   signedGetUrl(objectKey: string, expiresInSeconds: number): Promise<string> {
     return Promise.resolve(`https://signed.test/${objectKey}?ttl=${expiresInSeconds}`);
   }
+  objectExists(objectKey: string): Promise<boolean> {
+    return Promise.resolve(this.objects.has(objectKey));
+  }
 }
 
 describe('M7 artifact writer and retention', () => {
@@ -125,7 +128,9 @@ describe('M7 artifact writer and retention', () => {
       checksumSha256: sha256Hex(png),
     });
     expect(artifact.objectKey).toMatch(/^artifacts\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/);
+    expect(artifact.objectKey).not.toMatch(/^\/+/);
     expect(storage.objects.has(artifact.objectKey)).toBe(true);
+    expect(await storage.objectExists(artifact.objectKey)).toBe(true);
   });
 
   it('rejects size/quota overflow and removes metadata after an upload failure', async () => {

@@ -50,6 +50,9 @@ class MemoryStorage implements ArtifactStorage {
     this.signedUrls.push(url);
     return Promise.resolve(url);
   }
+  objectExists(objectKey: string): Promise<boolean> {
+    return Promise.resolve(this.objects.has(objectKey));
+  }
 }
 
 describe('M7 artifact privacy and organization erasure boundary', () => {
@@ -256,6 +259,36 @@ describe('M7 artifact privacy and organization erasure boundary', () => {
         where: { organizationId: organizationAId, action: 'artifact.deleted' },
       }),
     ).toMatchObject({ targetId: artifactAId });
+  });
+
+  it('handles missing storage objects honestly, returns 404, and marks DB status delete_failed', async () => {
+    // Artifact B is initially available in storage
+    const initial = await ownerB.get(`/v1/artifacts/${artifactBId}/access`);
+    expect(initial.status).toBe(200);
+    expect(initial.body.accessUrl).toContain('https://signed.test/');
+
+    // Simulate object missing from storage (e.g. deleted or never synced)
+    const artifactRecord = await database.client.evidenceArtifact.findUniqueOrThrow({
+      where: { id: artifactBId },
+    });
+    storage.objects.delete(artifactRecord.objectKey);
+
+    // Accessing missing artifact returns 404 and does NOT return a broken signed URL
+    const missingAccess = await ownerB.get(`/v1/artifacts/${artifactBId}/access`);
+    expect(missingAccess.status).toBe(404);
+    expect(missingAccess.body.code).toBe('RESOURCE_NOT_FOUND');
+
+    // Database record is reconciled and no longer available
+    const reconciled = await database.client.evidenceArtifact.findUniqueOrThrow({
+      where: { id: artifactBId },
+    });
+    expect(reconciled.status).toBe('delete_failed');
+    expect(reconciled.failureCode).toBe('ARTIFACT_NOT_FOUND');
+    expect(reconciled.deletedAt).not.toBeNull();
+
+    // Subsequent access still returns 404
+    const subsequent = await ownerB.get(`/v1/artifacts/${artifactBId}/access`);
+    expect(subsequent.status).toBe(404);
   });
 
   it('requires owner role and exact confirmation while rejecting client-supplied organization scope', async () => {
